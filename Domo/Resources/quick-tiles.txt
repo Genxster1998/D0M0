@@ -1,0 +1,91 @@
+# What Domo's quick tiles do on the phone, as adb's own user and without root.
+# The app puts "set -- state" or "set -- wifi on" in front of this and runs all
+# of it. Either way it answers with a line for each thing that this phone can
+# switch, such as "wifi=on". phone/tiles.py tries it on emulators.
+
+sdk=$(getprop ro.build.version.sdk)
+
+get() { settings get "$1" "$2" 2>/dev/null; }
+
+tell() {
+  case "$2" in
+    0|off|false|no) echo "$1=off" ;;
+    ''|null) ;;
+    *) echo "$1=on" ;;
+  esac
+}
+
+# Every SIM has a setting of its own on phones that take more than one.
+mobile() {
+  own=$(get global "mobile_data$(get global multi_sim_data_call)")
+  case "$own" in 0|1) echo "$own" ;; *) get global mobile_data ;; esac
+}
+
+state() {
+  features=$(pm list features 2>/dev/null)
+  has() { case "$features" in *"android.hardware.$1"*) return 0 ;; esac; return 1; }
+
+  # Android's own tools for these two crash in some older versions.
+  if has wifi && [ "$sdk" -ge 30 ]; then
+    # 3 is off because of airplane mode, and 2 on in spite of it.
+    wifi=$(get global wifi_on)
+    [ "$wifi" = 3 ] && wifi=0
+    tell wifi "$wifi"
+  fi
+  if has telephony; then tell data "$(mobile)"; fi
+  if has bluetooth && [ "$sdk" -ge 33 ]; then tell bluetooth "$(get global bluetooth_on)"; fi
+  if has camera.flash && [ "$sdk" -ge 23 ]; then echo flashlight=off; fi
+  tell rotate "$(get system accelerometer_rotation)"
+  if [ "$sdk" -ge 29 ]; then
+    tell dnd "$(get global zen_mode)"
+    saver=$(get global low_power)
+    [ "$saver" = null ] && saver=0
+    tell saver "$saver"
+    tell location "$(get secure location_mode)"
+    # It may follow the time of day.
+    dark=$(dumpsys uimode 2>/dev/null | grep -m1 -o 'mComputedNightMode=[a-z]*')
+    tell dark "${dark#*=}"
+  fi
+  if [ "$sdk" -ge 30 ]; then tell airplane "$(get global airplane_mode_on)"; fi
+  if has nfc; then
+    nfc=$(dumpsys nfc 2>/dev/null | grep -m1 -o 'mState=[a-z]*')
+    tell nfc "${nfc#*=}"
+  fi
+}
+
+# "either on off" is on or off.
+either() { if [ "$wanted" = on ]; then echo "$1"; else echo "$2"; fi; }
+
+change() {
+  wanted=$2
+  verb=$(either enable disable)
+  case "$1" in
+    wifi) svc wifi "$verb" ;;
+    data) svc data "$verb" ;;
+    bluetooth) cmd bluetooth_manager "$verb" ;;
+    nfc) svc nfc "$verb" ;;
+    airplane) cmd connectivity airplane-mode "$verb" ;;
+    dnd) cmd notification set_dnd "$(either priority off)" ;;
+    dark) cmd uimode night "$(either yes no)" ;;
+    rotate) settings put system accelerometer_rotation "$(either 1 0)" ;;
+    saver) cmd power set-mode "$(either 1 0)" ;;
+    location)
+      if [ "$sdk" -ge 31 ]; then cmd location set-location-enabled "$(either true false)"
+      else settings put secure location_mode "$(either 3 0)"; fi ;;
+  esac >/dev/null 2>&1
+}
+
+if [ "$1" != state ]; then
+  change "$1" "$2"
+  # Radios take a moment, and may miss it while they're busy with another change.
+  for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    now=$(state)
+    case "$now" in *"$1=$2"*) break ;; esac
+    [ "$try" = 8 ] && change "$1" "$2"
+    sleep 0.5
+  done
+  echo "$now"
+else
+  state
+fi
+exit 0

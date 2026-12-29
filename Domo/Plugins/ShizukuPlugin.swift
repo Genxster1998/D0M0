@@ -1,0 +1,144 @@
+//
+//  ShizukuPlugin.swift
+//  Domo
+//
+//  Asks Domo for Android for the rights that adb has. The phone's owner allows
+//  this Mac once, and can end it at any time. From then on the phone tells
+//  where its door is whenever it's connected.
+//
+
+import Foundation
+import Observation
+
+/// Where a phone stands with that.
+struct ShizukuState: Equatable {
+    enum Helper: String {
+        case ready
+        /// Domo for Android may not use Shizuku yet.
+        case denied
+        case stopped, missing
+    }
+
+    var isAllowed = false
+    /// The owner said no, and has to change it on the phone.
+    var isRefused = false
+    /// The phone may show notifications, so it can ask.
+    var canAsk = true
+    var helper = Helper.ready
+    var port: UInt16?
+
+    init(isAllowed: Bool = false, isRefused: Bool = false, canAsk: Bool = true, helper: Helper = .ready, port: UInt16? = nil) {
+        (self.isAllowed, self.isRefused, self.canAsk, self.helper, self.port) = (isAllowed, isRefused, canAsk, helper, port)
+    }
+
+    init(_ packet: NetworkPacket) {
+        self.init(isAllowed: packet.bool(for: "isAllowed", default: false), isRefused: packet.bool(for: "isRefused", default: false),
+                  canAsk: packet.bool(for: "canAsk", default: true),
+                  helper: packet.string(for: "shizuku").flatMap(Helper.init) ?? .stopped,
+                  port: UInt16(exactly: packet.int64(for: "port")).flatMap { $0 == 0 ? nil : $0 })
+    }
+
+    /// The way that Shizuku documents, for a computer with adb.
+    static let start = "apk=$(pm path moe.shizuku.privileged.api | head -n 1); [ -n \"$apk\" ] && $(dirname \"${apk#package:}\")/lib/*/libshizuku.so"
+
+    /// What's to be done, and by whom.
+    var advice: String {
+        switch helper {
+        case .missing: "Install Shizuku on the phone and start it."
+        case .stopped: "Open Shizuku on the phone and start it."
+        case _ where isRefused: "This Mac was turned away. To allow it, open this Mac in Domo on the phone, then Plugin settings. Tap the words “Full control”, not the switch, and turn on “Allow this computer”."
+        case _ where !isAllowed && !canAsk: "Open this Mac in Domo on the phone, then Plugin settings. Tap the words “Full control”, not the switch, and turn on “Allow this computer”."
+        case _ where !isAllowed: "Works over the same connection as everything else. The phone asks you once."
+        case .denied: "Allow Domo in Shizuku on the phone."
+        case .ready: port == nil ? "The phone is getting ready." : "Connecting…"
+        }
+    }
+
+    /// Whether the phone would show something when asked.
+    var isWorthAsking: Bool {
+        guard helper == .ready || helper == .denied else { return false }
+        return isAllowed ? helper == .denied : !isRefused && canAsk
+    }
+}
+
+@Observable
+final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
+    nonisolated static let requestType = "kdeconnect.domo.control.request"
+    nonisolated static let stateType = "kdeconnect.domo.control"
+
+    let supportedPacketTypes = [ShizukuPlugin.stateType]
+    /// Of connected phones that know what this is.
+    private(set) var states: [String: ShizukuState] = [:]
+    @ObservationIgnored private var connections: [String: DeviceConnection] = [:]
+
+    func onConnected(connection: DeviceConnection) {
+        guard let info = connection.peerDeviceInfo, info.incomingCapabilities.contains(Self.requestType) else { return }
+        connections[info.deviceId] = connection
+        connection.send(packet: NetworkPacket(type: Self.requestType))
+    }
+
+    func onDisconnected(connection: DeviceConnection) {
+        // A newer connection may have taken over already.
+        guard let deviceId = connection.peerDeviceInfo?.deviceId, connections[deviceId] === connection else { return }
+        connections[deviceId] = nil
+        states[deviceId] = nil
+        PhoneLinkCenter.shared.take(nil, from: deviceId)
+    }
+
+    func handlePacket(connection: DeviceConnection, packet: NetworkPacket) {
+        guard let deviceId = connection.peerDeviceInfo?.deviceId, connections[deviceId] === connection,
+              let phone = TrustStore.shared.pairedDevice(for: deviceId) else { return }
+        let state = ShizukuState(packet)
+        if states[deviceId] != state { DomoLog("[Shizuku] \(phone.deviceName): \(state.helper.rawValue), \(state.isAllowed ? "allowed" : "not allowed")") }
+        states[deviceId] = state
+        startAgain(deviceId, state)
+        DomoService.shared.hotspotPlugin.controlChanged(deviceId, isAllowed: state.isAllowed, isReady: state.helper == .ready)
+        // Through a cable's detour only KDE Connect's own port can be reached,
+        // and adb is there anyway.
+        guard let port = state.port, connection.detour == nil, !phone.certificateFingerprint.isEmpty,
+              let identity = DeviceIdentity.shared.createSecIdentityProtocol() else {
+            return PhoneLinkCenter.shared.take(nil, from: deviceId)
+        }
+        PhoneLinkCenter.shared.take(ShizukuDoor(host: connection.host, port: port, fingerprint: phone.certificateFingerprint, identity: identity),
+                                    from: deviceId)
+    }
+
+    /// Phones where that was tried since Shizuku last ran.
+    @ObservationIgnored private var started: Set<String> = []
+
+    /// After a reboot, or when the phone ended it, adb can start Shizuku. It
+    /// has the same rights, and the owner has allowed both.
+    private func startAgain(_ deviceId: String, _ state: ShizukuState) {
+        if state.helper == .ready { started.remove(deviceId) }
+        guard state.helper == .stopped, state.isAllowed, started.insert(deviceId).inserted else { return }
+        Task {
+            // It may be about to start by itself.
+            try? await Task.sleep(for: .seconds(20))
+            guard states[deviceId]?.helper == .stopped, let link = PhoneLinkCenter.shared.link(for: deviceId) else {
+                // The next word from the phone is another chance.
+                started.remove(deviceId)
+                return
+            }
+            if link.plainRoutes.isEmpty, await !link.connects(within: 10), link.plainRoutes.isEmpty {
+                started.remove(deviceId)
+                return
+            }
+            do {
+                // Then there's an encrypted way to everything else.
+                let result = try await link.run(ShizukuState.start, .open, timeout: 20)
+                DomoLog("[Shizuku] Started it on \(link.name) over adb (\(result.status))")
+            } catch {
+                DomoLog("[Shizuku] Couldn't start it on \(link.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Has the phone ask its owner.
+    func ask(_ deviceId: String) {
+        connections[deviceId]?.send(packet: NetworkPacket(type: Self.requestType, body: ["ask": true]))
+    }
+
+    #if DEBUG
+    func showDemo(_ state: ShizukuState?, for deviceId: String) { states[deviceId] = state }
+    #endif
+}

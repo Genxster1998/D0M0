@@ -1,0 +1,68 @@
+##
+# Builds a version of Domo, signs it, and puts it into a draft of a release:
+# push a tag like v2.5. scripts/publish.sh makes the draft public.
+#
+# The certificate is in the secrets SIGNING_CERTIFICATE and SIGNING_PASSWORD
+# (scripts/make-certificate.sh). The key that updates are checked with isn't
+# here on purpose: one stolen account can't send anyone an update.
+##
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    name: Build and sign
+    runs-on: xcode-27
+    timeout-minutes: 45
+    environment: release
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          scripts/build.sh release arm64
+          scripts/build.sh release x86_64
+
+      - name: Sign
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          keychain=$RUNNER_TEMP/signing.keychain-db
+          lock=$(openssl rand -hex 24)
+          trap 'rm -f "$RUNNER_TEMP/certificate.p12"; security delete-keychain "$keychain" || true' EXIT
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$lock" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$lock" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -f pkcs12 -P "$PASSWORD" -T /usr/bin/codesign > /dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$lock" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          for arch in arm64 x86_64; do
+            app=build/release-$arch/Domo.app
+            [[ "$(lipo -archs "$app/Contents/MacOS/Domo")" == "$arch" ]]
+            scripts/sign.sh "$app"
+            codesign -dvv "$app" 2>&1 | grep -q 'Authority=Domo Release'
+            scripts/dmg.sh "$app" dist
+          done
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ "$(ls dist | wc -l)" -eq 2 && -f "dist/Domo-$version-arm64.dmg" ]]
+          (cd dist && shasum -a 256 *) | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Domo $version" --notes-file docs/releases/"$version".md

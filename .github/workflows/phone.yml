@@ -1,0 +1,107 @@
+##
+# Builds the small program that tells Domo the names and icons of a phone's
+# apps (phone/AppIcons.java) and turns on its light (phone/Torch.java), and
+# runs it on phones without root: emulators with an old, a middle and a new
+# version of Android. The quick tiles are tried there too.
+#
+# The app itself brings the finished file along, Domo/Resources/app-icons.dat.
+# After a change of the source, take it from the artifact of this run and commit
+# it. The last step makes sure that this isn't forgotten.
+##
+
+name: Phone program
+
+on:
+  push:
+    branches: [main]
+    paths: ['phone/**', '.github/workflows/phone.yml', 'Domo/Resources/app-icons.dat', 'Domo/Resources/quick-tiles.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  program:
+    name: Build and try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64 PATH=$JAVA_HOME_17_X64/bin:$PATH
+          java -version
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          mkdir -p out
+          bash phone/build.sh out/app-icons.dat
+          unzip -l out/app-icons.dat
+          sha256sum out/app-icons.dat | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the program
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-icons
+          path: out/app-icons.dat
+          retention-days: 7
+
+      - name: Try it on phones without root
+        timeout-minutes: 18
+        env:
+          # The tool that makes virtual phones and the one that runs them would
+          # otherwise look for them in different places here.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/phones
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin PATH=$ANDROID_HOME/platform-tools:$PATH
+          # The disk is almost full of things that aren't needed here.
+          sudo rm -rf "$ANDROID_HOME/ndk" /usr/share/dotnet /opt/ghc
+          mkdir -p "$ANDROID_AVD_HOME" out
+          booted() { [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; }
+          failed=0
+          for image in "android-24;default;x86_64" "android-30;default;x86_64" "android-35;default;x86_64"; do
+            (yes || true) | "$tools/sdkmanager" emulator platform-tools "system-images;$image" > /dev/null
+            echo no | "$tools/avdmanager" create avd --force --name phone --package "system-images;$image" > /dev/null
+            # It would take 7 GB.
+            sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
+            echo "disk.dataPartition.size=2G" >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > out/emulator.log 2>&1 &
+            emulator=$!
+            for _ in $(seq 100); do
+              booted && break
+              kill -0 $emulator 2> /dev/null || break
+              sleep 3
+            done
+            if ! booted; then
+              tail -30 out/emulator.log
+              echo "::error::The emulator didn't start with $image"
+              exit 1
+            fi
+            sleep 5
+            if ! python3 phone/check.py out/app-icons.dat "out/icons/${image%%;*}"; then
+              failed=1
+              adb push out/app-icons.dat /data/local/tmp/x.jar > /dev/null || true
+              adb shell "CLASSPATH=/data/local/tmp/x.jar app_process / domo.AppIcons 2>&1 >/dev/null | head -40" || true
+            fi
+            python3 phone/tiles.py out/app-icons.dat || failed=1
+            adb emu kill || true
+            wait $emulator || true
+          done
+          exit $failed
+
+      - name: Upload the icons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: icons-of-emulators
+          path: out/icons
+          retention-days: 7
+
+      - name: The app has this program
+        run: cmp out/app-icons.dat Domo/Resources/app-icons.dat

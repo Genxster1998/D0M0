@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SUPublicEDKey</key>
+	<string>cf65MV9TS+NfjVXwXShe+oKVLFUHSTwIiPk9+CJtYVk=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.genx.domo.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>domo</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>macOS tells the names of Wi-Fi networks only to apps with this permission. Domo needs them to join your phone's hotspot, and doesn't look at your location.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>macOS tells the names of Wi-Fi networks only to apps with this permission. Domo needs them to join your phone's hotspot, and doesn't look at your location.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Domo asks your phone for its hotspot over Bluetooth when this Mac isn't online.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_kdeconnect._udp</string>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Scanned Page</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.genx.domo.scan-page</string>
+		</dict>
+	</array>
+</dict>
+</plist>

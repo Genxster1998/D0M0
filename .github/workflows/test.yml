@@ -1,0 +1,126 @@
+##
+# Tests the app and renders its screens. release.yml builds what people install.
+#
+# The xcode-27 image is needed because the project file is in the Xcode 27
+# format (objectVersion 110), which Xcode 26 cannot open.
+##
+
+name: Test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'scripts/**', 'phone/**', '.github/workflows/phone.yml', '.github/workflows/release.yml']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# bash with pipefail: with the default `bash -e`, a failed xcodebuild in front
+# of tee or xcbeautify would go unnoticed and the job would pass.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SIGNING: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+jobs:
+  app:
+    name: Test
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: xcodebuild -version && sw_vers
+
+      # The raw log is kept: xcbeautify can mislabel Swift Testing results.
+      # Without parallel testing, results are printed as they come and not at
+      # the end, so the log of a run that hangs shows where. And one run tells
+      # of the errors in all files, not only of those in the first.
+      - name: Unit tests
+        timeout-minutes: 8
+        run: |
+          mkdir -p out
+          xcodebuild test \
+            -project Domo.xcodeproj -scheme Domo \
+            -destination "platform=macOS" -derivedDataPath build/test \
+            -only-testing:DomoTests -parallel-testing-enabled NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES \
+            ONLY_ACTIVE_ARCH=YES $SIGNING \
+            2>&1 | tee out/unit-tests.log | xcbeautify --renderer github-actions
+
+      # The screens as PNGs, to review the design. A
+      # test that failed is no reason to do without them.
+      #
+      # Glass only shows in pictures of the whole display, which the app may not
+      # take. This shell may, and does when the tests ask for one. The runner
+      # also has "Reduce transparency" on, which makes glass solid. Here it's as
+      # clear as System Settings has it, where text is the hardest to read.
+      - name: Render the screens
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        env:
+          TEST_RUNNER_DOMO_SNAPSHOT_DIR: ${{ github.workspace }}/out/screens
+          TEST_RUNNER_DOMO_SNAPSHOT_ASK_DIR: ${{ runner.temp }}/asked
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          defaults write -g NSGlassTintAmount -float 0
+          defaults write com.apple.dock autohide -bool true
+          killall cfprefsd Dock || true
+          mkdir -p "$RUNNER_TEMP/asked"
+          while sleep 0.1; do
+            for ask in "$RUNNER_TEMP"/asked/*.ask; do
+              [[ -e "$ask" ]] || continue
+              screencapture -x -t png "${ask%.ask}.png" || true
+              rm "$ask"
+            done
+          done &
+          xcodebuild test-without-building \
+            -project Domo.xcodeproj -scheme Domo \
+            -destination "platform=macOS" -derivedDataPath build/test \
+            -only-testing:DomoTests/UISnapshots -parallel-testing-enabled NO \
+            2>&1 | tee out/screens.log | xcbeautify --renderer github-actions
+
+      # What matters of the logs, and small copies of the pictures, for slow
+      # connections.
+      - name: Sum up
+        if: always()
+        run: |
+          mkdir -p small/screens
+          for log in unit-tests screens; do
+            [[ -f "out/$log.log" ]] || continue
+            grep -E "error:|warning:|✘|↳|Test run with|TEST (FAILED|SUCCEEDED|BUILD)|^\[(dock|panel|capture|scan)\]" "out/$log.log" \
+              | grep -v autoShortcut | awk '!seen[$0]++' > "small/$log.txt" || true
+          done
+          shopt -s nullglob
+          for picture in out/screens/*.png; do
+            name=$(basename "$picture" .png)
+            # Colours and edges are what these are about.
+            [[ $name == glass-* || $name == *-search ]] && cp "$picture" small/screens/
+            sips -s format jpeg -s formatOptions 60 -Z 1600 "$picture" --out "small/screens/$name.jpg" > /dev/null
+          done
+
+      - name: Upload the summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: small
+          retention-days: 7
+
+      - name: Upload logs and screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-and-screens
+          path: out
+          retention-days: 7

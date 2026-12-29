@@ -1,0 +1,741 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3800AD02308A000000A0B001 /* MediaRemoteAdapter.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3800AD01308A000000A0B001 /* MediaRemoteAdapter.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		38226D9A307CF7BF00449642 /* DomoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 38226D8E307CF7BE00449642 /* DomoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		38F25CBC307F5E5B00B2D78B /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 38F25CBB307F5E5B00B2D78B /* UniformTypeIdentifiers.framework */; };
+		38D0C0073090000000B1D0A1 /* DomoDock in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 38D0C0023090000000B1D0A1 /* DomoDock */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		380DA5B4306B8D3200598FE4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 380DA59E306B8D3000598FE4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 380DA5A5306B8D3000598FE4;
+			remoteInfo = Domo;
+		};
+		38226D98307CF7BF00449642 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 380DA59E306B8D3000598FE4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 38226D8D307CF7BE00449642;
+			remoteInfo = DomoShare;
+		};
+		38D0C0083090000000B1D0A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 380DA59E306B8D3000598FE4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 38D0C0013090000000B1D0A1;
+			remoteInfo = DomoDock;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3800AD03308A000000A0B001 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = Frameworks;
+			files = (
+				3800AD02308A000000A0B001 /* MediaRemoteAdapter.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+		};
+		38226D9F307CF7BF00449642 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				38226D9A307CF7BF00449642 /* DomoShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
+		38D0C0063090000000B1D0A1 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Helpers";
+			dstSubfolder = Product;
+			files = (
+				38D0C0073090000000B1D0A1 /* DomoDock in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		3800AD01308A000000A0B001 /* MediaRemoteAdapter.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = MediaRemoteAdapter.framework; sourceTree = "<group>"; };
+		380DA5A6306B8D3000598FE4 /* Domo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Domo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		380DA5B3306B8D3200598FE4 /* DomoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DomoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		38226D8E307CF7BE00449642 /* DomoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DomoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		38F25CBB307F5E5B00B2D78B /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		38D0C0023090000000B1D0A1 /* DomoDock */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = DomoDock; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		38226D9B307CF7BF00449642 /* Exceptions for "DomoShare" folder in "DomoShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 38226D8D307CF7BE00449642 /* DomoShare */;
+		};
+		38E1A7C2309F00A100D15C0D /* Exceptions for "Domo" folder in "Domo" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 380DA5A5306B8D3000598FE4 /* Domo */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		380DA5A8306B8D3000598FE4 /* Domo */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				38E1A7C2309F00A100D15C0D /* Exceptions for "Domo" folder in "Domo" target */,
+			);
+			path = Domo;
+			sourceTree = "<group>";
+		};
+		380DA5B6306B8D3200598FE4 /* DomoTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DomoTests;
+			sourceTree = "<group>";
+		};
+		38226D8F307CF7BE00449642 /* DomoShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				38226D9B307CF7BF00449642 /* Exceptions for "DomoShare" folder in "DomoShare" target */,
+			);
+			path = DomoShare;
+			sourceTree = "<group>";
+		};
+		38D0C0033090000000B1D0A1 /* DomoDock */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DomoDock;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		380DA5A3306B8D3000598FE4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		380DA5B0306B8D3200598FE4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		38226D8B307CF7BE00449642 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		38D0C0053090000000B1D0A1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3800AD04308A000000A0B001 /* Vendor */ = {
+			isa = PBXGroup;
+			children = (
+				3800AD01308A000000A0B001 /* MediaRemoteAdapter.framework */,
+			);
+			path = Vendor/MediaRemoteAdapter;
+			sourceTree = "<group>";
+		};
+		380DA59D306B8D3000598FE4 = {
+			isa = PBXGroup;
+			children = (
+				380DA5A8306B8D3000598FE4 /* Domo */,
+				380DA5B6306B8D3200598FE4 /* DomoTests */,
+				38226D8F307CF7BE00449642 /* DomoShare */,
+				38D0C0033090000000B1D0A1 /* DomoDock */,
+				3800AD04308A000000A0B001 /* Vendor */,
+				38F25CBA307F5E5B00B2D78B /* Frameworks */,
+				380DA5A7306B8D3000598FE4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		380DA5A7306B8D3000598FE4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				380DA5A6306B8D3000598FE4 /* Domo.app */,
+				380DA5B3306B8D3200598FE4 /* DomoTests.xctest */,
+				38226D8E307CF7BE00449642 /* DomoShare.appex */,
+				38D0C0023090000000B1D0A1 /* DomoDock */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		38F25CBA307F5E5B00B2D78B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				38F25CBB307F5E5B00B2D78B /* UniformTypeIdentifiers.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		380DA5A5306B8D3000598FE4 /* Domo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 380DA5C5306B8D3200598FE4 /* Build configuration list for PBXNativeTarget "Domo" */;
+			buildPhases = (
+				380DA5A2306B8D3000598FE4 /* Sources */,
+				380DA5A3306B8D3000598FE4 /* Frameworks */,
+				380DA5A4306B8D3000598FE4 /* Resources */,
+				38226D9F307CF7BF00449642 /* Embed Foundation Extensions */,
+				3800AD03308A000000A0B001 /* Embed Frameworks */,
+				38D0C0063090000000B1D0A1 /* Embed Helpers */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				38226D99307CF7BF00449642 /* PBXTargetDependency */,
+				38D0C0093090000000B1D0A1 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				380DA5A8306B8D3000598FE4 /* Domo */,
+			);
+			name = Domo;
+			productName = Domo;
+			productReference = 380DA5A6306B8D3000598FE4 /* Domo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		380DA5B2306B8D3200598FE4 /* DomoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 380DA5C8306B8D3200598FE4 /* Build configuration list for PBXNativeTarget "DomoTests" */;
+			buildPhases = (
+				380DA5AF306B8D3200598FE4 /* Sources */,
+				380DA5B0306B8D3200598FE4 /* Frameworks */,
+				380DA5B1306B8D3200598FE4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				380DA5B5306B8D3200598FE4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				380DA5B6306B8D3200598FE4 /* DomoTests */,
+			);
+			name = DomoTests;
+			productName = DomoTests;
+			productReference = 380DA5B3306B8D3200598FE4 /* DomoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		38226D8D307CF7BE00449642 /* DomoShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 38226D9C307CF7BF00449642 /* Build configuration list for PBXNativeTarget "DomoShare" */;
+			buildPhases = (
+				38226D8A307CF7BE00449642 /* Sources */,
+				38226D8B307CF7BE00449642 /* Frameworks */,
+				38226D8C307CF7BE00449642 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				38226D8F307CF7BE00449642 /* DomoShare */,
+			);
+			name = DomoShare;
+			productName = DomoShare;
+			productReference = 38226D8E307CF7BE00449642 /* DomoShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		38D0C0013090000000B1D0A1 /* DomoDock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 38D0C00A3090000000B1D0A1 /* Build configuration list for PBXNativeTarget "DomoDock" */;
+			buildPhases = (
+				38D0C0043090000000B1D0A1 /* Sources */,
+				38D0C0053090000000B1D0A1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				38D0C0033090000000B1D0A1 /* DomoDock */,
+			);
+			name = DomoDock;
+			productName = DomoDock;
+			productReference = 38D0C0023090000000B1D0A1 /* DomoDock */;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		380DA59E306B8D3000598FE4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					380DA5A5306B8D3000598FE4 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					380DA5B2306B8D3200598FE4 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 380DA5A5306B8D3000598FE4;
+					};
+					38226D8D307CF7BE00449642 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					38D0C0013090000000B1D0A1 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 380DA5A1306B8D3000598FE4 /* Build configuration list for PBXProject "Domo" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 380DA59D306B8D3000598FE4;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 380DA5A7306B8D3000598FE4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				380DA5A5306B8D3000598FE4 /* Domo */,
+				380DA5B2306B8D3200598FE4 /* DomoTests */,
+				38226D8D307CF7BE00449642 /* DomoShare */,
+				38D0C0013090000000B1D0A1 /* DomoDock */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		380DA5A4306B8D3000598FE4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		380DA5B1306B8D3200598FE4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		38226D8C307CF7BE00449642 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		380DA5A2306B8D3000598FE4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		380DA5AF306B8D3200598FE4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		38226D8A307CF7BE00449642 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		38D0C0043090000000B1D0A1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		380DA5B5306B8D3200598FE4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 380DA5A5306B8D3000598FE4 /* Domo */;
+			targetProxy = 380DA5B4306B8D3200598FE4 /* PBXContainerItemProxy */;
+		};
+		38226D99307CF7BF00449642 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 38226D8D307CF7BE00449642 /* DomoShare */;
+			targetProxy = 38226D98307CF7BF00449642 /* PBXContainerItemProxy */;
+		};
+		38D0C0093090000000B1D0A1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 38D0C0013090000000B1D0A1 /* DomoDock */;
+			targetProxy = 38D0C0083090000000B1D0A1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		380DA5C3306B8D3200598FE4 /* Debug configuration for PBXProject "Domo" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		380DA5C4306B8D3200598FE4 /* Release configuration for PBXProject "Domo" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		380DA5C6306B8D3200598FE4 /* Debug configuration for PBXNativeTarget "Domo" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 49;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Domo/Info.plist;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Genxster1998. Licensed under GPL-2.0.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Domo discovers and connects with your Android devices over your local network.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 2.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		380DA5C7306B8D3200598FE4 /* Release configuration for PBXNativeTarget "Domo" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 49;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Domo/Info.plist;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Genxster1998. Licensed under GPL-2.0.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Domo discovers and connects with your Android devices over your local network.";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 2.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		380DA5C9306B8D3200598FE4 /* Debug configuration for PBXNativeTarget "DomoTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Domo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Domo";
+			};
+			name = Debug;
+		};
+		380DA5CA306B8D3200598FE4 /* Release configuration for PBXNativeTarget "DomoTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Domo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Domo";
+			};
+			name = Release;
+		};
+		38226D9D307CF7BF00449642 /* Debug configuration for PBXNativeTarget "DomoShare" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 49;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DomoShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Domo;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Genxster1998. Licensed under GPL-2.0.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 2.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		38226D9E307CF7BF00449642 /* Release configuration for PBXNativeTarget "DomoShare" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 49;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DomoShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Domo;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Genxster1998. Licensed under GPL-2.0.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 2.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		38D0C00B3090000000B1D0A1 /* Debug configuration for PBXNativeTarget "DomoDock" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_DEBUG_DYLIB = NO;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo.Dock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		38D0C00C3090000000B1D0A1 /* Release configuration for PBXNativeTarget "DomoDock" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_DEBUG_DYLIB = NO;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.genx.domo.Dock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		380DA5A1306B8D3000598FE4 /* Build configuration list for PBXProject "Domo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				380DA5C3306B8D3200598FE4 /* Debug configuration for PBXProject "Domo" */,
+				380DA5C4306B8D3200598FE4 /* Release configuration for PBXProject "Domo" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		380DA5C5306B8D3200598FE4 /* Build configuration list for PBXNativeTarget "Domo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				380DA5C6306B8D3200598FE4 /* Debug configuration for PBXNativeTarget "Domo" */,
+				380DA5C7306B8D3200598FE4 /* Release configuration for PBXNativeTarget "Domo" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		380DA5C8306B8D3200598FE4 /* Build configuration list for PBXNativeTarget "DomoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				380DA5C9306B8D3200598FE4 /* Debug configuration for PBXNativeTarget "DomoTests" */,
+				380DA5CA306B8D3200598FE4 /* Release configuration for PBXNativeTarget "DomoTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		38226D9C307CF7BF00449642 /* Build configuration list for PBXNativeTarget "DomoShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				38226D9D307CF7BF00449642 /* Debug configuration for PBXNativeTarget "DomoShare" */,
+				38226D9E307CF7BF00449642 /* Release configuration for PBXNativeTarget "DomoShare" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		38D0C00A3090000000B1D0A1 /* Build configuration list for PBXNativeTarget "DomoDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				38D0C00B3090000000B1D0A1 /* Debug configuration for PBXNativeTarget "DomoDock" */,
+				38D0C00C3090000000B1D0A1 /* Release configuration for PBXNativeTarget "DomoDock" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 380DA59E306B8D3000598FE4 /* Project object */;
+	validationLevel = 1;
+}
