@@ -84,6 +84,7 @@ jobs:
               rm "$ask"
             done
           done &
+          trap 'kill %1' EXIT
           xcodebuild test-without-building \
             -project Domo.xcodeproj -scheme Domo \
             -destination "platform=macOS" -derivedDataPath build/test \
