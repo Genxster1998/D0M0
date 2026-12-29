@@ -19,7 +19,7 @@ nonisolated public enum ChatStart: Sendable, Equatable {
 }
 
 /// Asks for one conversation's pages, one at a time, and puts them together.
-nonisolated struct ChatPager: Sendable {
+nonisolated struct ChatPager: Sendable, Equatable {
     static let firstPage = 50, page = 100, patience: TimeInterval = 12
 
     struct Question: Sendable, Equatable {

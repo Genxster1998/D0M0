@@ -73,6 +73,7 @@ private struct FloatingPanel: ViewModifier {
         // the panel is smaller too.
         let covered = content
             .environment(\.isOnGlass, true)
+            .glassInk()
             .background(style.surface.fill.opacity(style.material == .solid ? 1 : style.cover * 0.8), in: shape)
         if #available(macOS 26, *), style.isGlass {
             covered.glassEffect(style.material == .clear ? .clear : .regular, in: shape)

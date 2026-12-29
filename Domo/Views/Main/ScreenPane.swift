@@ -59,6 +59,8 @@ private struct PhoneScreens: View {
     @State private var note: Note?
     @State private var isConfirmingWireless = false
     @State private var isConfirmingForget = false
+    /// The app that may be uninstalled, once that's confirmed.
+    @State private var unwanted: PhoneApp?
     @FocusState private var isSearching: Bool
 
     private struct Note: Equatable {
@@ -93,7 +95,7 @@ private struct PhoneScreens: View {
                         }
                         if !catalog.recentApps.isEmpty {
                             PanelHeader("Recent")
-                            AppGrid(apps: Array(catalog.recentApps.prefix(8)), catalog: catalog, onPick: open)
+                            AppGrid(apps: Array(catalog.recentApps.prefix(8)), catalog: catalog, actions: actions, onPick: open)
                         }
                         PanelHeader("Apps") {
                             if catalog.isLoading { ProgressView().controlSize(.mini) } else {
@@ -101,7 +103,7 @@ private struct PhoneScreens: View {
                             }
                         }
                     }
-                    AppGrid(apps: found, catalog: catalog, onPick: open)
+                    AppGrid(apps: found, catalog: catalog, actions: actions, onPick: open)
                     if !link.isOnline, search.isEmpty, let deviceId = link.known.deviceId, DomoService.shared.shizukuPlugin.states[deviceId] != nil {
                         ShizukuOffer(deviceId: deviceId)
                     }
@@ -122,6 +124,11 @@ private struct PhoneScreens: View {
             Button("Keep It On", action: turnOnWireless)
         } message: {
             Text("Mirroring then works without a cable, over the local network and Tailscale. With root, it stays on when \(link.name) restarts. Computers this phone hasn't allowed still have to ask.")
+        }
+        .confirmationDialog("Uninstall \(unwanted?.name ?? "")?", isPresented: Binding { unwanted != nil } set: { if !$0 { unwanted = nil } }, presenting: unwanted) { app in
+            Button("Uninstall", role: .destructive) { uninstall(app) }
+        } message: { app in
+            Text("Removes \(app.name) and its data from \(link.name)." + (app.package == Self.ownPackage ? " This Mac then loses its connection to the phone." : ""))
         }
         .confirmationDialog("Forget \(link.name)?", isPresented: $isConfirmingForget) {
             Button("Forget", role: .destructive) { PhoneLinkCenter.shared.forget(link) }
@@ -219,6 +226,26 @@ private struct PhoneScreens: View {
     private func open(_ app: PhoneApp) {
         MirrorCenter.shared.open(.app(app), on: link)
         search = ""
+    }
+
+    private static let ownPackage = "com.genx.domo"
+
+    private var actions: AppActions {
+        AppActions(isEnabled: link.isOnline, open: open, showSettings: { MirrorCenter.shared.openSettings(of: $0, on: link) }, uninstall: { unwanted = $0 })
+    }
+
+    private func uninstall(_ app: PhoneApp) {
+        let mirrors = MirrorCenter.shared
+        note = Note(text: "Uninstalling \(app.name)…", isBusy: true)
+        Task {
+            do {
+                try await mirrors.catalog(for: link).uninstall(app)
+                mirrors.windows.filter { $0.session.link === link && $0.session.content.app?.package == app.package }.forEach { $0.window.close() }
+                note = Note(text: "\(app.name) was uninstalled.")
+            } catch {
+                note = Note(text: error.localizedDescription, isProblem: true)
+            }
+        }
     }
 
     private func turnOnWireless() {

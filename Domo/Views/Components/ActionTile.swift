@@ -162,7 +162,7 @@ struct PillButton: View {
         let isLit: Bool
 
         func body(content: Content) -> some View {
-            let ground = content.background(.primary.opacity(isLit ? 0.18 : 0.08), in: .capsule)
+            let ground = content.background(.primary.opacity(isLit ? 0.18 : 0.08), in: .capsule).glassInk()
             if #available(macOS 26, *), Appearance.shared.material != .solid {
                 ground.glassEffect(.regular.interactive(), in: .capsule)
             } else {

@@ -288,6 +288,7 @@ struct NotificationLine: View {
                     .padding(.trailing, PanelMetrics.inset - 5)
             }
         }
+        .swipesAway(notification.isDismissable) { device.dismiss(notification) }
         .onHover { isHovered = $0 }
         .help(notification.code.map { "Copy \($0)" } ?? notification.text)
         .contextMenu {

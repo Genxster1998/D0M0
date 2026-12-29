@@ -12,7 +12,7 @@ import Testing
 @testable import Domo
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(2)))
 struct ChatPagerTests {
     private func message(_ number: Int, _ body: String? = nil, type: Int = 1) -> SMSMessage {
         SMSMessage(phoneId: Int64(number), body: body ?? "Message \(number)", addresses: ["+1 415 555 0134"],
@@ -90,10 +90,10 @@ struct ChatPagerTests {
 
     /// Off the screen: scrolls up to the top, where a page comes, and looks
     /// whether the same messages are still in view.
-    @Test func staysInPlaceWhenAPageComes() async throws {
+    @Test(arguments: [100, 50]) func staysInPlaceWhenAPageComes(known: Int) async throws {
         let phone = DeviceViewModel(id: "one", name: "One")
         let all = (1...400).map { message($0, "Message \($0) " + String(repeating: "and so on ", count: $0 % 9)) }
-        phone.smsThreads = [SMSConversation(threadId: 1, addresses: ["+1 415 555 0134"], messages: Array(all[300...]))]
+        phone.smsThreads = [SMSConversation(threadId: 1, addresses: ["+1 415 555 0134"], messages: Array(all.suffix(known)))]
         var asks = 0
         phone.onLoadEarlierMessages = { _, _ in asks += 1 }
         let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 820, height: 480), styleMask: .borderless, backing: .buffered, defer: false)
@@ -121,9 +121,88 @@ struct ChatPagerTests {
         try #require(await eventually(within: 4) { asks > 0 })
         try await Task.sleep(for: .milliseconds(300))
         let below = document.bounds.height - scroll.documentVisibleRect.minY
-        phone.smsThreads[0].messages = Array(all[200...])
+        phone.smsThreads[0].messages = Array(all.suffix(known + 100))
         try await Task.sleep(for: .milliseconds(700))
         let place = scroll.documentVisibleRect.minY, belowNow = document.bounds.height - place
-        #expect(asks == 1 && place > 1500 && abs(belowNow - below) < 400)
+        #expect(asks == 1 && place > 1500 && abs(belowNow - below) < 100)
     }
+
+    /// Off the screen: goes from one conversation to the next, also while the
+    /// last one still waits for earlier messages. SwiftUI once laid them out
+    /// over and over, and the app stopped answering.
+    @Test func neverFreezesBetweenConversations() async throws {
+        let phone = DeviceViewModel(id: "switch", name: "Pixel")
+        func number(_ thread: Int) -> String { "+1 415 555 \(1000 + thread)" }
+        var whole: [Int64: [SMSMessage]] = [:]
+        for thread in 1...40 {
+            let count = [1, 2, 3, 4, 6, 9, 14, 30, 70, 160][thread % 10]
+            whole[Int64(thread)] = (1...count).map { index in
+                SMSMessage(phoneId: Int64(thread * 1000 + index), body: "Message \(index) " + String(repeating: "and so on ", count: (index * 7 + thread) % 40),
+                           addresses: [number(thread)], date: Date(timeIntervalSince1970: Double(1_700_000_000 + index * 40_000 + thread)), type: index % 3 == 0 ? 2 : 1,
+                           threadId: Int64(thread), read: true)
+            }
+        }
+        phone.smsThreads = whole.map { SMSConversation(threadId: $0.key, addresses: [number(Int($0.key))], messages: [$0.value.last!]) }.sorted { $0.lastDate > $1.lastDate }
+
+        /// Answers after a while, as a phone does.
+        func answer(_ thread: Int64, earlier: Bool) {
+            guard phone.chatStarts[thread] != .asking, !(earlier && phone.chatStarts[thread] == .reached), let place = phone.smsThreads.firstIndex(where: { $0.threadId == thread }) else { return }
+            let all = whole[thread]!, known = phone.smsThreads[place].messages.count
+            phone.chatStarts[thread] = .asking
+            Task {
+                try? await Task.sleep(for: .milliseconds(150 + Int(thread) * 37 % 500))
+                guard let place = phone.smsThreads.firstIndex(where: { $0.threadId == thread }) else { return }
+                phone.smsThreads[place].messages = Array(all.suffix(earlier ? known + 100 : max(known, 50)))
+                phone.chatStarts[thread] = earlier && known + 100 >= all.count ? .reached : .further
+            }
+        }
+        phone.onOpenThread = { answer($0, earlier: false) }
+        phone.onLoadEarlierMessages = { thread, _ in answer(thread, earlier: true) }
+
+        let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 820, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: MessagesPane(device: phone).frame(width: 820, height: 520))
+        window.orderBack(nil)
+        defer { window.close() }
+
+        let watch = FreezeWatch(patience: 8)
+        defer { watch.stop() }
+        for step in 0..<90 {
+            phone.wantedRecipient = MessageRecipient(name: nil, number: number(1 + step * 17 % 40))
+            watch.note = "step \(step), conversation \(1 + step * 17 % 40)"
+            try await Task.sleep(for: .milliseconds([60, 180, 330, 520, 750][step % 5]))
+        }
+        print("[chat] the longest wait was \(watch.longest) s")
+        #expect(watch.longest < 1.5)
+    }
+}
+
+/// Looks from outside how long the main thread takes to answer. A test that
+/// froze could never fail, so this ends the program then.
+private final class FreezeWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOn = true, worst = 0.0, text = ""
+
+    nonisolated var longest: Double { lock.withLock { worst } }
+    nonisolated var note: String {
+        get { lock.withLock { text } }
+        set { lock.withLock { text = newValue } }
+    }
+
+    nonisolated init(patience: Double) {
+        Thread.detachNewThread { [self] in
+            while lock.withLock({ isOn }) {
+                let answered = DispatchSemaphore(value: 0), start = Date()
+                DispatchQueue.main.async { answered.signal() }
+                if answered.wait(timeout: .now() + patience) == .timedOut {
+                    guard lock.withLock({ isOn }) else { return }
+                    fatalError("The main thread froze at \(note)")
+                }
+                lock.withLock { worst = max(worst, Date().timeIntervalSince(start)) }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+        }
+    }
+
+    nonisolated func stop() { lock.withLock { isOn = false } }
 }

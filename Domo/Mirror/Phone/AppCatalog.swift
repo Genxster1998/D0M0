@@ -29,6 +29,22 @@ nonisolated struct PhoneApp: Codable, Hashable, Identifiable, Sendable {
         return last.split(whereSeparator: { "_-".contains($0) }).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
+    /// Parses the answer of "pm list packages".
+    static func packages(in list: String) -> Set<String> {
+        Set(list.split(whereSeparator: \.isNewline).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            return line.hasPrefix("package:") ? String(line.dropFirst(8)) : nil
+        })
+    }
+
+    /// Android's reason for not removing an app, in words.
+    static func whyItStays(_ name: String, said: String) -> String {
+        if said.contains("DEVICE_POLICY_MANAGER") { return "\(name) manages this phone. Turn it off among the phone's device admin apps first." }
+        if said.contains("RESTRICTED") || said.contains("OWNER_BLOCKED") { return "The phone doesn't allow removing \(name)." }
+        if said.contains("not installed") { return "\(name) isn't on the phone anymore." }
+        return "\(name) wasn't uninstalled. The phone said: \(said.trimmingCharacters(in: .whitespacesAndNewlines))"
+    }
+
     /// Parses Android's list of components, one per line. An app with several
     /// ways in is listed once.
     static func parse(_ components: String) -> [PhoneApp] {
@@ -44,6 +60,8 @@ nonisolated struct PhoneApp: Codable, Hashable, Identifiable, Sendable {
 @Observable
 final class AppCatalog {
     private(set) var apps: [PhoneApp] = []
+    /// Those that somebody installed, and so may remove.
+    private(set) var removable: Set<String> = []
     private(set) var isLoading = false
     private(set) var problem: String?
     /// Packages, the last opened first.
@@ -159,10 +177,12 @@ final class AppCatalog {
         Task {
             defer { isLoading = false }
             do {
-                let (list, others) = try await Background.run {
-                    try Self.read(from: serial, known: known, iconless: iconless, usesRoot: usesRoot, folder: folder, client: client,
-                                  listed: listed)
+                let (list, others, installed) = try await Background.run {
+                    let (list, others) = try Self.read(from: serial, known: known, iconless: iconless, usesRoot: usesRoot, folder: folder, client: client,
+                                                       listed: listed)
+                    return (list, others, PhoneApp.packages(in: (try? client.run("pm list packages -3", on: serial).text) ?? ""))
                 }
+                removable = installed
                 refreshed = Date()
                 self.iconless = others
                 if list != apps {
@@ -176,6 +196,21 @@ final class AppCatalog {
                 problem = error.localizedDescription
             }
         }
+    }
+
+    /// Removes an app and its data from the phone.
+    func uninstall(_ app: PhoneApp) async throws {
+        do {
+            let said = try await link.run("pm uninstall --user 0 \(ADBClient.quote(app.package))", timeout: 60).text
+            guard said.contains("Success") else { throw ADBFailure.commandFailed(said) }
+        } catch ADBFailure.commandFailed(let said) {
+            throw ADBFailure.commandFailed(PhoneApp.whyItStays(app.name, said: said))
+        }
+        apps.removeAll { $0.package == app.package }
+        removable.remove(app.package)
+        try? JSONEncoder().encode(apps).write(to: folder.appendingPathComponent("apps.json"), options: .atomic)
+        DomoShortcuts.appsChanged()
+        refreshed = nil
     }
 
     /// Lists the apps, and looks up names and icons only of those that lack
@@ -250,6 +285,7 @@ final class AppCatalog {
     /// Sample apps for screenshots and design work.
     func showDemo(_ sample: [PhoneApp], icons images: [String: NSImage], recents names: [String]) {
         apps = sample
+        removable = Set(sample.map(\.package))
         icons = images
         recents = names
         refreshed = .distantFuture

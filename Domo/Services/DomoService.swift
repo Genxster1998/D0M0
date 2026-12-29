@@ -6,6 +6,7 @@
 import Foundation
 import Combine
 import SwiftUI
+import Network
 import UserNotifications
 
 @MainActor
@@ -53,6 +54,10 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
     private var heardAt: [String: Date] = [:]
     private var reachOutTasks: [String: Task<Void, Never>] = [:]
     private var tailscaleTimer: DispatchSourceTimer?
+    private var paths: NWPathMonitor?
+    /// This Mac's own, by which connections are bound.
+    private var addresses: Set<String> = []
+    private var wakeObserver: NSObjectProtocol?
     private var tailscaleAsked = Date.distantPast
     /// When each phone was last connected.
     private var leftAt: [String: Date] = [:]
@@ -116,7 +121,34 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
             self?.mdnsDiscovery.setPairedDeviceIds(Set(devices.keys))
         }
         startTailscaleDiscovery()
+        followNetwork()
         DomoLog("[DomoService] Service started successfully.")
+    }
+
+    /// After sleep or in another network, connections may be dead without a sign.
+    private func followNetwork() {
+        let paths = NWPathMonitor()
+        // It also tells of much that changes nothing for a connection.
+        addresses = SocketTLS.ownAddresses()
+        paths.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let now = SocketTLS.ownAddresses()
+                guard now != self.addresses else { return }
+                self.addresses = now
+                self.checkConnections()
+            }
+        }
+        paths.start(queue: .main)
+        self.paths = paths
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkConnections() }
+        }
+    }
+
+    private func checkConnections() {
+        DomoLog("[DomoService] Checking \(connectedDevices.count) connection(s) after sleep or in another network")
+        for connection in connectedDevices.values { connection.checkNow() }
     }
 
     public func stop() {
@@ -133,6 +165,10 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
         tcpListener.stop()
         tailscaleTimer?.cancel()
         tailscaleTimer = nil
+        paths?.cancel()
+        paths = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
 
         for conn in connectedDevices.values {
             conn.disconnect()

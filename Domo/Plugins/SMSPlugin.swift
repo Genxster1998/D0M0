@@ -212,8 +212,9 @@ public final class SMSPlugin: ObservableObject, DomoPlugin, @unchecked Sendable 
             pages[threadId, default: ChatPager()].receive(messages, into: &chat)
             chats[threadId] = chat
         }
-        conversations[deviceId] = chats
-        pagers[deviceId] = pages
+        // A phone that's back sends everything again. Views only follow what is new.
+        if conversations[deviceId] != chats { conversations[deviceId] = chats }
+        if pagers[deviceId] != pages { pagers[deviceId] = pages }
         DomoLog("[SMSPlugin] Processed \(messages.count) messages across \(chats.count) threads")
     }
 }

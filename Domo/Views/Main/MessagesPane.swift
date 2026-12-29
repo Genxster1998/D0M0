@@ -279,8 +279,46 @@ private struct MessageList: View {
     @State private var pages = 0
     /// Less than a screen away from the oldest message.
     @State private var isNearTop = false
-    /// The one at the top of the view, which stays there when others come above.
-    @State private var top: AnyHashable?
+    @State private var layout = Layout()
+    /// Whether all rows are laid out at once. A lazy stack only guesses how high
+    /// the ones out of sight are. A short conversation then went back and forth
+    /// between fitting into the view and not, and the app stopped answering.
+    /// It also always fills the view, for the same reason. Stays as it was when
+    /// the conversation opened: a change moves the list.
+    @State private var wasShort: Bool
+
+    init(thread: SMSConversation, device: DeviceViewModel) {
+        self.thread = thread
+        self.device = device
+        _wasShort = State(initialValue: thread.messages.count <= 60)
+    }
+
+    /// Not observed: only for the moment when a page comes.
+    private final class Layout {
+        var oldest: UUID?
+        weak var view: NSView?
+        /// How far from the end the view stays while a page finds its height,
+        /// and until when.
+        var kept: (fromEnd: CGFloat, until: Date)?
+    }
+
+    /// How high everything is, and what of it is in view.
+    private struct Extent: Equatable {
+        let whole: CGFloat, top: CGFloat, bottom: CGFloat
+    }
+
+    /// Finds the scroll view from inside.
+    private struct Finder: NSViewRepresentable {
+        let layout: Layout
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            layout.view = view
+            return view
+        }
+
+        func updateNSView(_ view: NSView, context: Context) {}
+    }
 
     private enum Item: Identifiable {
         case day(Date), message(SMSMessage)
@@ -324,7 +362,8 @@ private struct MessageList: View {
     @ViewBuilder private var beginning: some View {
         Group {
             switch start {
-            case .asking: ProgressView().controlSize(.small)
+            // Its wheel turns outside the list, see below.
+            case .asking: Color.clear
             case .reached: Text("Beginning of the Conversation").font(.caption).foregroundStyle(.tertiary)
             case .further, .silent:
                 Button("Load Earlier Messages") { device.loadEarlierMessages(thread.threadId) }
@@ -338,31 +377,68 @@ private struct MessageList: View {
         .padding(.top, 8)
     }
 
+    /// Earlier messages come above, so the view stays as far from the end as it
+    /// was. Their height is only certain after a moment. At the end of the
+    /// list, its anchor does that.
+    private func stay(from before: Extent, to now: Extent) {
+        let oldest = thread.messages.first?.id
+        guard before.whole != now.whole || layout.oldest == nil else {
+            // Somebody scrolls.
+            if let kept = layout.kept, abs(now.whole - now.top - kept.fromEnd) > 1 { layout.kept = nil }
+            return
+        }
+        if let last = layout.oldest, last != oldest, before.whole - before.bottom > 40, thread.messages.contains(where: { $0.id == last }) {
+            layout.kept = (before.whole - before.top, .now + 0.4)
+        }
+        layout.oldest = oldest
+        guard let kept = layout.kept, kept.until > .now, let scroll = layout.view?.enclosingScrollView else { return }
+        let clip = scroll.contentView, missing = now.whole - kept.fromEnd - now.top
+        guard abs(missing) > 1 else { return }
+        clip.scroll(to: CGPoint(x: clip.bounds.minX, y: clip.bounds.minY + missing))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    @ViewBuilder private var rows: some View {
+        beginning
+        ForEach(items) { item in
+            switch item {
+            case .day(let day):
+                Text(day.formatted(date: .complete, time: .omitted))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+                    .padding(.bottom, 3)
+            case .message(let message):
+                MessageBubble(message: message, isFound: message.id == found)
+            }
+        }
+    }
+
     var body: some View {
         let wanted = device.wantedMessage.flatMap { $0.threadId == thread.threadId ? $0 : nil }
-        ScrollViewReader { reader in
+        GeometryReader { view in ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 4) {
-                    beginning
-                    ForEach(items) { item in
-                        switch item {
-                        case .day(let day):
-                            Text(day.formatted(date: .complete, time: .omitted))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 8)
-                                .padding(.bottom, 3)
-                        case .message(let message):
-                            MessageBubble(message: message, isFound: message.id == found)
-                        }
+                Group {
+                    if wasShort, thread.messages.count <= 600 {
+                        VStack(spacing: 4) { rows }
+                    } else {
+                        LazyVStack(spacing: 4) { rows }
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, GlassMetrics.pagePadding)
                 .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, minHeight: view.size.height, alignment: .bottom)
+                .background { Finder(layout: layout) }
             }
             .defaultScrollAnchor(.bottom)
-            .scrollPosition(id: $top, anchor: .top)
+            .onScrollGeometryChange(for: Extent.self) {
+                Extent(whole: $0.contentSize.height, top: $0.contentOffset.y, bottom: $0.contentOffset.y + $0.containerSize.height)
+            } action: { stay(from: $0, to: $1) }
+            .overlay(alignment: .top) {
+                if start == .asking, isNearTop {
+                    ProgressView().controlSize(.small).frame(height: 18).padding(.top, 8).allowsHitTesting(false)
+                }
+            }
             .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY < $0.containerSize.height } action: { isNearTop = $1 }
             .task(id: Place(isNearTop: isNearTop, isConnected: device.isConnected, start: start, count: thread.messages.count)) {
                 guard isNearTop, device.isConnected, start == .further, wanted == nil else { return }
@@ -373,7 +449,7 @@ private struct MessageList: View {
             .task(id: Hunt(wanted: wanted, count: wanted == nil ? 0 : thread.messages.count)) {
                 if let wanted { await go(to: wanted, with: reader) }
             }
-        }
+        } }
     }
 
     /// Scrolls to a message, after the phone has sent it if it's an old one.
@@ -439,6 +515,7 @@ private struct MessageComposer: View {
         }
         .padding(.horizontal, GlassMetrics.pagePadding)
         .padding(.vertical, 10)
+        .keepsWindow(for: draft)
         .onChange(of: thread?.threadId, initial: true) { sim = device.defaultSIM(for: thread) }
         .onChange(of: device.sims) { if sim == nil { sim = device.defaultSIM(for: thread) } }
     }

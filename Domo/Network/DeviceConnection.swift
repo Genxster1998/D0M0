@@ -44,6 +44,7 @@ private func kdeSSLRead(connection: SSLConnectionRef, data: UnsafeMutableRawPoin
                 return totalRead > 0 ? OSStatus(errSSLWouldBlock) : OSStatus(errSSLClosedGraceful)
             }
             dataLength.pointee = totalRead
+            DomoLog("[DeviceConnection] Socket \(fd) failed: \(err == ETIMEDOUT ? "no answer in time" : "errno \(err)")")
             return OSStatus(errSSLClosedAbort)
         }
     }
@@ -164,7 +165,7 @@ public final class DeviceConnection: @unchecked Sendable {
 
         var nosigpipe: Int32 = 1
         setsockopt(socketFD, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, socklen_t(MemoryLayout<Int32>.size))
-        SocketTLS.detectDeadPeerQuickly(socketFD)
+        SocketTLS.detectDeadPeer(socketFD)
     }
 
     deinit {
@@ -193,7 +194,7 @@ public final class DeviceConnection: @unchecked Sendable {
 
         var nosigpipe: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, socklen_t(MemoryLayout<Int32>.size))
-        SocketTLS.detectDeadPeerQuickly(fd)
+        SocketTLS.detectDeadPeer(fd)
 
         var tv = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
@@ -373,7 +374,7 @@ public final class DeviceConnection: @unchecked Sendable {
             }
 
             if status == errSSLClosedGraceful || status == errSSLClosedAbort {
-                DomoLog("[DeviceConnection] SSL connection closed gracefully/aborted by peer (status: \(status)) on socket \(socketFD)")
+                DomoLog("[DeviceConnection] Connection \(status == errSSLClosedAbort ? "failed" : "closed by peer") (status: \(status)) on socket \(socketFD)")
                 disconnect()
                 return
             }
@@ -685,6 +686,20 @@ public final class DeviceConnection: @unchecked Sendable {
                 DomoLog("[DeviceConnection] SSLWrite of \(packet.type) failed with status \(status); disconnecting")
                 self.disconnect()
             }
+        }
+    }
+
+    /// Finds out soon whether the peer is still there: sends an empty line,
+    /// which every KDE Connect skips, and waits less long for its receipt.
+    func checkNow() {
+        connectionQueue.async { [weak self] in
+            guard let self, let ctx = self.sslContext, !self.isClosed, self.socketFD >= 0 else { return }
+            SocketTLS.waitForReceipt(self.socketFD, seconds: 15)
+            if SocketTLS.writeAll(ctx, fd: self.socketFD, Data("\n".utf8), deadline: Date().addingTimeInterval(Self.writeTimeout)) != noErr { self.disconnect() }
+        }
+        connectionQueue.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, !self.isClosed, self.socketFD >= 0 else { return }
+            SocketTLS.waitForReceipt(self.socketFD, seconds: SocketTLS.patience)
         }
     }
 

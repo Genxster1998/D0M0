@@ -71,3 +71,5 @@ The **[Wiki](https://github.com/Genxster1998/D0M0/wiki)** has everything else: [
 ## License
 
 [GPL-2.0](LICENSE). Domo is built on [Tether](https://github.com/subhashhhhhh/Tether) by Subhash and uses [scrcpy](https://github.com/Genymobile/scrcpy)'s server. See [all credits](https://github.com/Genxster1998/D0M0/wiki/Credits). It's an independent project and not part of KDE.
+
+<sub>The Files artwork was made for Domo. Its phone character is based on the Android robot, created and shared by Google and used under the <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0</a> licence. Its Mac character refers to the Finder icon, a trademark of Apple Inc. Domo is not affiliated with or endorsed by Apple or Google.</sub>

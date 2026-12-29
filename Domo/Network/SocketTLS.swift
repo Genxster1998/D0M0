@@ -120,23 +120,42 @@ enum SocketTLS {
         }
     }
 
-    /// Notices within about 11 seconds that a phone has vanished without
-    /// closing the connection (Wi-Fi turned off, out of range), so it stops
-    /// showing as connected. macOS's defaults take minutes: a probe every 75 s,
-    /// 8 times. Probes are only sent while nothing else is flowing, and the
-    /// phone's kernel answers them without waking KDE Connect.
-    static func detectDeadPeerQuickly(_ fd: Int32) {
-        func set(_ level: Int32, _ option: Int32, _ value: Int32) {
-            var value = value
-            setsockopt(fd, level, option, &value, socklen_t(MemoryLayout<Int32>.size))
+    /// How long a phone may be silent before its connection counts as dead.
+    /// macOS alone would take minutes. The phone's kernel answers the probes,
+    /// which are only sent while nothing else is flowing, but each one wakes
+    /// its Wi-Fi, and a phone asleep often misses a few in a row.
+    static let patience: Int32 = 45
+
+    static func detectDeadPeer(_ fd: Int32) {
+        set(SOL_SOCKET, SO_KEEPALIVE, 1, on: fd)
+        set(IPPROTO_TCP, TCP_KEEPINTVL, 5, on: fd)
+        set(IPPROTO_TCP, TCP_KEEPCNT, 5, on: fd)
+        set(IPPROTO_TCP, TCP_KEEPALIVE, patience - 25, on: fd)
+        waitForReceipt(fd, seconds: patience)
+    }
+
+    /// How long sent data may go without a receipt. Probes pause meanwhile, and
+    /// macOS alone would try a vanished phone again for minutes. Unlike with
+    /// probes, a silence from before doesn't count.
+    static func waitForReceipt(_ fd: Int32, seconds: Int32) { set(IPPROTO_TCP, TCP_RXT_CONNDROPTIME, seconds, on: fd) }
+
+    private static func set(_ level: Int32, _ option: Int32, _ value: Int32, on fd: Int32) {
+        var value = value
+        setsockopt(fd, level, option, &value, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    /// The Mac's IPv4 addresses, except for its own loopback.
+    static func ownAddresses() -> Set<String> {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
+        defer { freeifaddrs(list) }
+        var found = Set<String>()
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard Int32(entry.pointee.ifa_flags) & IFF_LOOPBACK == 0, let address = entry.pointee.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+            var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(address, socklen_t(address.pointee.sa_len), &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST) == 0 { found.insert(String(cString: name)) }
         }
-        set(SOL_SOCKET, SO_KEEPALIVE, 1)
-        set(IPPROTO_TCP, TCP_KEEPALIVE, 5)   // idle seconds before the first probe
-        set(IPPROTO_TCP, TCP_KEEPINTVL, 2)   // seconds between probes
-        set(IPPROTO_TCP, TCP_KEEPCNT, 3)     // unanswered probes before giving up
-        // Keepalive is suspended while sent data is unacknowledged; without this,
-        // retransmitting to a vanished phone would keep the connection for minutes.
-        set(IPPROTO_TCP, TCP_RXT_CONNDROPTIME, 15)
+        return found
     }
 
     /// SHA-256 fingerprint of the peer's leaf certificate, lowercase hex with colons.

@@ -107,6 +107,14 @@ final class MirrorCenter {
         return true
     }
 
+    /// An app's page in the phone's settings, in a window.
+    func openSettings(of app: PhoneApp, on link: PhoneLink) {
+        let settings = catalog(for: link).app(Self.settingsPackage) ?? PhoneApp(package: Self.settingsPackage, activity: "", name: "Settings")
+        open(.app(settings), on: link, at: .details(of: app))
+    }
+
+    private static let settingsPackage = "com.android.settings"
+
     /// Brings a window to the front, and what's in it back to life.
     func show(_ controller: MirrorWindowController) {
         switch controller.session.phase {

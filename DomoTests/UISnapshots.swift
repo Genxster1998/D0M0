@@ -65,6 +65,31 @@ private final class BareWindow: NSWindow {
         store.showDemo(photos, pictures: Dictionary(uniqueKeysWithValues: pictures))
     }
 
+    /// The scene in the empty Files tab at some moments, by day and by night.
+    @Test(.enabled(if: outputDirectory != nil))
+    func filesSceneMoves() throws {
+        let times = [0.3, 0.7, 1.0, 1.3, 1.6, 2.0, 2.3, 2.7, 2.9, 3.3, 3.65, FilesPose.end]
+        for (name, colors) in [("day", FilesArt.Colors.day), ("night", .night)] {
+            let view = Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                ForEach(0..<4, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<3, id: \.self) { column in
+                            Canvas { canvas, size in
+                                FilesArt.drawLand(in: canvas, size: size, colors: colors)
+                                FilesArt.drawMeeting(FilesPose(at: times[row * 3 + column]), in: canvas, size: size, colors: colors)
+                            }
+                            .frame(width: 560, height: 315)
+                            .clipped()
+                        }
+                    }
+                }
+            }
+            let image = try #require(ImageRenderer(content: view).cgImage)
+            let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            try png.write(to: try folder.appendingPathComponent("files-scene-\(name).png"))
+        }
+    }
+
     /// The mascot at some moments, one beside the other.
     @Test(.enabled(if: outputDirectory != nil))
     func mascotMoves() async throws {
@@ -190,6 +215,36 @@ private final class BareWindow: NSWindow {
         PhoneLinkCenter.shared.showDemo([], adb: .noTool)
         try await render(MainWindowView(appModel: .mock(), initialSection: .screen), size: size, dark: true, chrome: .hiddenTitle,
                          to: dir.appendingPathComponent("main-screen-no-adb-dark.png"))
+    }
+
+    /// Without a colour, everything still has to be readable with each kind of button.
+    @Test(.enabled(if: outputDirectory != nil))
+    func withoutAColor() async throws {
+        let dir = try folder, size = CGSize(width: 900, height: 620)
+        PhoneFilesController.shared.showDemoDrive(for: "mock_phone")
+        MirrorDemo.show()
+        for buttons in ButtonLook.allCases {
+            try await looking({ $0.tint = .pure; $0.buttons = buttons; $0.material = .frosted }) {
+                for dark in [true, false] {
+                    let suffix = "\(buttons.rawValue)-\(dark ? "dark" : "light")"
+                    for section in DeviceSection.allCases where section != .photos {
+                        try await render(MainWindowView(appModel: .mock(), initialSection: section), size: size, dark: dark, chrome: .hiddenTitle,
+                                         to: dir.appendingPathComponent("none-\(section.rawValue)-\(suffix).png"))
+                    }
+                    let find = DomoAppModel.mock()
+                    find.startSetup(at: .find)
+                    try await render(MainWindowView(appModel: find), size: size, dark: dark, chrome: .hiddenTitle, to: dir.appendingPathComponent("none-add-\(suffix).png"))
+                    find.endSetup()
+                    try await render(MenuBarView(appModel: .mockPairRequest()), size: nil, dark: dark, chrome: .none, to: dir.appendingPathComponent("none-panel-\(suffix).png"))
+                    for tab in SettingsTab.allCases {
+                        let model = SettingsViewModel.mock()
+                        model.tab = tab
+                        try await render(SettingsView(viewModel: model), size: SettingsView.size, dark: dark, chrome: .titled,
+                                         to: dir.appendingPathComponent("none-settings-\(tab.rawValue)-\(suffix).png"))
+                    }
+                }
+            }
+        }
     }
 
     @Test(.enabled(if: outputDirectory != nil))

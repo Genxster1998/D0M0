@@ -44,11 +44,20 @@ struct AppIcon: View {
     }
 }
 
+/// What else can be done with an app, in its menu.
+struct AppActions {
+    var isEnabled = true
+    let open: (PhoneApp) -> Void
+    let showSettings: (PhoneApp) -> Void
+    let uninstall: (PhoneApp) -> Void
+}
+
 /// An icon with its name, lit up under the pointer.
 struct AppTile: View {
     let app: PhoneApp
     let catalog: AppCatalog
     var size: CGFloat = 34
+    var actions: AppActions?
     let action: () -> Void
     @State private var isHovered = false
 
@@ -70,6 +79,19 @@ struct AppTile: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .help("Open \(app.name) in a window")
+        .contextMenu {
+            if let actions {
+                Button("Open", systemImage: "macwindow") { actions.open(app) }
+                Button("Show in Settings", systemImage: "gearshape") { actions.showSettings(app) }
+                    .disabled(!actions.isEnabled)
+                // Those that came with the phone can only be turned off, in its settings.
+                if catalog.removable.contains(app.package) {
+                    Divider()
+                    Button("Uninstall…", systemImage: "trash", role: .destructive) { actions.uninstall(app) }
+                        .disabled(!actions.isEnabled)
+                }
+            }
+        }
     }
 }
 
@@ -77,12 +99,13 @@ struct AppGrid: View {
     let apps: [PhoneApp]
     let catalog: AppCatalog
     var size: CGFloat = 34
+    var actions: AppActions?
     let onPick: (PhoneApp) -> Void
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: size * 1.95, maximum: size * 2.6), spacing: 2)], spacing: 2) {
             ForEach(apps) { app in
-                AppTile(app: app, catalog: catalog, size: size) { onPick(app) }
+                AppTile(app: app, catalog: catalog, size: size, actions: actions) { onPick(app) }
             }
         }
     }

@@ -180,8 +180,10 @@ struct DomoApp: App {
         .menuBarExtraStyle(.window)
 
         Window("Domo", id: "main") {
-            MainWindowView(appModel: appModel, initialSection: Self.demoSection)
-                .domoMotionPreference()
+            RestingContent {
+                MainWindowView(appModel: appModel, initialSection: Self.demoSection)
+                    .domoMotionPreference()
+            }
         }
         .defaultSize(width: 900, height: 620)
         .defaultLaunchBehavior(Self.demoSection != nil || Self.isFirstStart ? .presented : .automatic)
@@ -192,8 +194,10 @@ struct DomoApp: App {
         }
 
         Settings {
-            SettingsView(viewModel: .shared)
-                .domoMotionPreference()
+            RestingContent {
+                SettingsView(viewModel: .shared)
+                    .domoMotionPreference()
+            }
         }
     }
 }

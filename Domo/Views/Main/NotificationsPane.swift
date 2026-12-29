@@ -99,6 +99,7 @@ private struct NotificationRow: View {
                         .compactField()
                         .focused($isReplyFocused)
                         .onSubmit(sendReply)
+                        .keepsWindow(for: reply)
                     Button("Cancel") { isReplying = false }
                         .keyboardShortcut(.cancelAction)
                     Button("Send", action: sendReply)

@@ -36,7 +36,23 @@ nonisolated extension EnvironmentValues {
     }
 }
 
+/// Glass turns the usual text colour black or white by itself, for what it
+/// takes to be behind it, and in a dark window that could end up black. This
+/// goes by the window instead. Also for `.primary` and `.secondary` inside.
+private struct GlassInk: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View { content.foregroundStyle(Color.glassInk(in: scheme)) }
+}
+
+extension Color {
+    static func glassInk(in scheme: ColorScheme) -> Color { Color(white: scheme == .dark ? 1 : 0, opacity: 0.88) }
+}
+
 extension View {
+    /// Before the glass: what's on it can be read.
+    func glassInk() -> some View { modifier(GlassInk()) }
+
     /// What's behind a button in the style of glass. One that is on is filled.
     func glassGround(isOn: Bool = false, isLit: Bool = false, radius: CGFloat? = nil) -> some View {
         modifier(GlassGround(isOn: isOn, isLit: isLit, radius: radius ?? GlassMetrics.glassRadius))
@@ -79,7 +95,7 @@ private struct GlassGround: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius)
         let isLit = isLit && isEnabled, hasGlass = Appearance.shared.usesGlass && !isOnGlass && !isOn
         let fill = isOn ? onFill : AnyShapeStyle(.primary.opacity(isLit ? 0.1 : isOnGlass || hasGlass ? 0 : 0.045))
-        let filled = content.background(fill, in: shape)
+        let filled = content.background(fill, in: shape).glassInk()
         if #available(macOS 26, *), hasGlass {
             filled.glassEffect(.regular.interactive(isEnabled), in: shape)
         } else {
@@ -93,6 +109,7 @@ private struct GlassGroup: ViewModifier {
         if #available(macOS 26, *), Appearance.shared.usesGlass {
             content
                 .environment(\.isOnGlass, true)
+                .glassInk()
                 .glassEffect(.regular, in: .rect(cornerRadius: GlassMetrics.glassRadius))
         } else {
             content
@@ -102,7 +119,7 @@ private struct GlassGroup: ViewModifier {
 
 private struct UsualButtons: ViewModifier {
     func body(content: Content) -> some View {
-        if Appearance.shared.usesGlass, Appearance.shared.isPure {
+        if Appearance.shared.isPure {
             content.buttonStyle(PureButtonStyle())
         } else if #available(macOS 26, *), Appearance.shared.usesGlass {
             content.buttonStyle(.glass)
@@ -114,7 +131,7 @@ private struct UsualButtons: ViewModifier {
 
 private struct MainButton: ViewModifier {
     func body(content: Content) -> some View {
-        if Appearance.shared.usesGlass, Appearance.shared.isPure {
+        if Appearance.shared.isPure {
             content.buttonStyle(PureButtonStyle(isMain: true))
         } else if #available(macOS 26, *), Appearance.shared.usesGlass {
             content.buttonStyle(.glassProminent)
@@ -134,8 +151,8 @@ private struct BareButtons: ViewModifier {
     }
 }
 
-/// Clear glass. The Mac's own style for it takes on the colour that switches and
-/// sliders need, which makes it a grey slab.
+/// Clear glass, or a plain ground without it. The Mac's own styles take on the
+/// colour that switches and sliders need: a grey slab, or dark grey text.
 struct PureButtonStyle: ButtonStyle {
     var isMain = false
 
@@ -150,14 +167,17 @@ struct PureButtonStyle: ButtonStyle {
         @Environment(\.controlSize) private var size
         @Environment(\.colorScheme) private var scheme
 
+        /// No glass of its own.
+        private var isFlat: Bool { isOnGlass || !Appearance.shared.usesGlass }
+
         /// On a panel of glass, the usual colours take on what shows through it
         /// and look as if the button were disabled. These are what they are.
         private var ink: Color {
-            guard isOnGlass else { return .primary }
+            guard isFlat else { return .glassInk(in: scheme) }
             return (scheme == .dark) != isMain ? .white : .black
         }
         private var ground: Color {
-            guard isOnGlass else { return .clear }
+            guard isFlat else { return .clear }
             return scheme == .dark ? Color(white: 1, opacity: isMain ? 0.92 : 0.2) : Color(white: 0, opacity: isMain ? 0.82 : 0.1)
         }
 
@@ -177,7 +197,7 @@ struct PureButtonStyle: ButtonStyle {
                 .lineLimit(1)
                 .padding(.horizontal, measures.side)
                 .frame(minHeight: measures.height)
-                // On other glass there's nothing else to see it by.
+                // There's nothing else to see it by.
                 .background(ground, in: .rect(cornerRadius: GlassMetrics.glassRadius))
                 .glassGround(isLit: isHovered || configuration.isPressed)
                 .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.75 : 1)

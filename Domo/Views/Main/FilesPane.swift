@@ -27,9 +27,14 @@ struct FilesPane: View {
                 .buttonStyle(.textLink)
             } content: {
                 if device.transfers.isEmpty {
-                    Label("Nothing sent or received yet.", systemImage: "arrow.up.arrow.down")
-                        .foregroundStyle(.secondary)
-                        .glassRow()
+                    VStack(spacing: 4) {
+                        FilesScene()
+                            .frame(maxWidth: 420)
+                        Text("Nothing sent or received yet.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .glassRow()
                 } else {
                     ForEach(Array(device.transfers.enumerated()), id: \.element.id) { index, item in
                         if index > 0 { RowDivider().padding(.leading, 28) }

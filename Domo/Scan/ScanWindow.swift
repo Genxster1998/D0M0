@@ -55,6 +55,7 @@ final class ScanWindowController: NSObject, NSWindowDelegate, PlacedWindow {
     /// Where Domo put the window last.
     private var place = CGRect.zero
     private var areScreensAsleep = false
+    private var resting: Task<Void, Never>?
 
     private static let smallest = CGSize(width: 620, height: 420), frameKey = "scan"
 
@@ -64,7 +65,6 @@ final class ScanWindowController: NSObject, NSWindowDelegate, PlacedWindow {
         window = ScanWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
         super.init()
-        window.contentView = ScanHost(model: model)
         window.delegate = self
         window.title = "Scan with \(model.link.name)"
         window.titleVisibility = .hidden
@@ -81,6 +81,8 @@ final class ScanWindowController: NSObject, NSWindowDelegate, PlacedWindow {
     }
 
     func show() {
+        resting?.cancel()
+        if !(window.contentView is ScanHost) { window.contentView = ScanHost(model: model) }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         model.open()
@@ -133,7 +135,15 @@ final class ScanWindowController: NSObject, NSWindowDelegate, PlacedWindow {
 
     private func visibilityChanged() { model.isVisible = window.isVisible && window.occlusionState.contains(.visible) && !areScreensAsleep }
 
-    func windowWillClose(_ notification: Notification) { model.close() }
+    func windowWillClose(_ notification: Notification) {
+        model.close()
+        resting?.cancel()
+        resting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(WindowRest.delay), tolerance: .seconds(20))
+            guard !Task.isCancelled, let self, !self.window.isVisible, !self.window.isMiniaturized else { return }
+            self.window.contentView = NSView()
+        }
+    }
 
     // MARK: - Keys
 

@@ -769,6 +769,13 @@ nonisolated struct AppPlace: Equatable, Sendable {
     var action = "android.intent.action.VIEW"
     let url: String
     var type: String?
+    var flags: String?
+
+    /// What Android's settings say about an app. In a task of its own, or an
+    /// earlier app's page could come up instead.
+    static func details(of app: PhoneApp) -> AppPlace {
+        AppPlace(action: "android.settings.APPLICATION_DETAILS_SETTINGS", url: "package:\(app.package)", flags: "0x10008000")
+    }
 
     /// The chat with somebody, by what the app keeps in the phone's contacts.
     static func chat(_ entry: ChatEntry) -> AppPlace { AppPlace(url: "content://com.android.contacts/data/\(entry.row)", type: entry.type) }
@@ -780,7 +787,7 @@ nonisolated struct AppPlace: Equatable, Sendable {
 
     func command(in package: String, on display: Int) -> String {
         let kind = type.map { " -t \(ADBClient.quote($0))" } ?? ""
-        return "am start --display \(display) -p \(package) -a \(action) -d \(ADBClient.quote(url))\(kind)"
+        return "am start --display \(display) -p \(package) -a \(action) -d \(ADBClient.quote(url))\(kind)" + (flags.map { " -f \($0)" } ?? "")
     }
 }
 
