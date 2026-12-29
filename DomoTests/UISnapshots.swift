@@ -218,7 +218,8 @@ private final class BareWindow: NSWindow {
     }
 
     /// Without a colour, everything still has to be readable with each kind of button.
-    @Test(.enabled(if: outputDirectory != nil))
+    /// Those are 96 pictures, so only when DOMO_SNAPSHOT_COLORLESS asks for them.
+    @Test(.enabled(if: outputDirectory != nil && ProcessInfo.processInfo.environment["DOMO_SNAPSHOT_COLORLESS"] != nil))
     func withoutAColor() async throws {
         let dir = try folder, size = CGSize(width: 900, height: 620)
         PhoneFilesController.shared.showDemoDrive(for: "mock_phone")
