@@ -1,0 +1,14 @@
+Domo ansluter din Android-telefon till din Mac, via det lokala nätverket eller ett VPN. Inget konto och ingen server emellan.
+
+- Aviseringar, meddelanden och samtal på Mac-datorn, med svar
+- Filer och foton åt båda hållen
+- Delat urklipp, även i bakgrunden
+- Telefonens skärm, och dess appar i egna fönster
+- Snabbinställningar, mediekontroller, ringa och låsa telefonen
+- Omedelbar surfzon, påslagen från Mac-datorn
+
+Mac-datorn behöver också Domo, som är fri programvara: https://github.com/Genxster1998/D0M0. KDE Connects egna funktioner fungerar även med KDE Connect och GSConnect på andra datorer.
+
+Shizuku är valfritt. Det behövs för urklipp i bakgrunden, snabbinställningar, omedelbar surfzon och skärmen utan adb.
+
+Detta är en inofficiell förgrening av KDE Connect för Android. Den har ingen koppling till KDE och varken godkänns eller stöds av KDE.

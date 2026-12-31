@@ -1,0 +1,14 @@
+Domo poveže telefon Android z Macom prek krajevnega omrežja ali VPN. Brez računa in brez vmesnega strežnika.
+
+- Obvestila, sporočila in klici na Macu, z odgovarjanjem
+- Datoteke in fotografije v obe smeri
+- Skupno odložišče, tudi v ozadju
+- Zaslon telefona in njegove aplikacije v lastnih oknih
+- Hitre nastavitve, nadzor predstavnosti, zvonjenje in zaklepanje telefona
+- Takojšnja dostopna točka, vklopljena z Maca
+
+Tudi Mac potrebuje Domo, ki je prosto programje: https://github.com/Genxster1998/D0M0. Zmožnosti KDE Connect delujejo tudi s KDE Connect in GSConnect na drugih računalnikih.
+
+Shizuku ni obvezen. Potreben je za odložišče v ozadju, hitre nastavitve, takojšnjo dostopno točko in zaslon brez adb.
+
+To je neuradna razvejitev KDE Connect za Android. Ni povezana s KDE, ta pa je niti ne potrjuje niti ne podpira.

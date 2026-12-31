@@ -1,0 +1,14 @@
+Domok zure Android telefonoa Mac-arekin konektatzen du, sare lokalaren edo VPN baten bidez. Konturik gabe eta tarteko zerbitzaririk gabe.
+
+- Jakinarazpenak, mezuak eta deiak Mac-ean, erantzunekin
+- Fitxategiak eta argazkiak, bi noranzkoetan
+- Arbel partekatua, atzeko planoan ere bai
+- Telefonoaren pantaila, eta aplikazioak beren leihoetan
+- Ezarpen azkarrak, multimedia-kontrola, telefonoa jotzea eta blokeatzea
+- Berehalako wifi-gunea, Mac-etik aktibatuta
+
+Mac-ak ere Domo behar du, software librea dena: https://github.com/Genxster1998/D0M0. KDE Connect-en eginbideek beste ordenagailuetako KDE Connect eta GSConnect-ekin ere funtzionatzen dute.
+
+Shizuku aukerakoa da. Atzeko planoko arbelerako, ezarpen azkarretarako, berehalako wifi-gunerako eta adb gabeko pantailarako behar da.
+
+Hau Androiderako KDE Connect-en adarkatze ez-ofiziala da. Ez dago KDErekin lotuta, eta KDEk ez du ez onartzen ez laguntzarik ematen.

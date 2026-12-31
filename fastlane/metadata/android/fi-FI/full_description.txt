@@ -1,0 +1,14 @@
+Domo yhdistää Android-puhelimesi Maciin lähiverkon tai VPN:n kautta. Ilman tiliä ja ilman välissä olevaa palvelinta.
+
+- Ilmoitukset, viestit ja puhelut Macissa, myös vastaaminen
+- Tiedostot ja kuvat molempiin suuntiin
+- Yhteinen leikepöytä, myös taustalla
+- Puhelimen näyttö ja sovellukset omissa ikkunoissaan
+- Pika-asetukset, median ohjaus, puhelimen soittaminen ja lukitseminen
+- Pikayhteyspiste, joka käynnistyy Macista
+
+Myös Mac tarvitsee Domon, joka on vapaa ohjelmisto: https://github.com/Genxster1998/D0M0. KDE Connectin omat ominaisuudet toimivat myös KDE Connectin ja GSConnectin kanssa muissa tietokoneissa.
+
+Shizuku on valinnainen. Sitä tarvitaan taustalla toimivaan leikepöytään, pika-asetuksiin, pikayhteyspisteeseen ja näyttöön ilman adb:tä.
+
+Tämä on KDE Connectin Android-version epävirallinen haarauma. Se ei liity KDE:hen, eikä KDE hyväksy tai tue sitä.

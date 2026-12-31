@@ -1,0 +1,7 @@
+What app stores show about Domo for Android, in the folders that fastlane and
+F-Droid know. F-Droid reads them from here for each release.
+
+- Texts: metadata/android/<language>
+- Changes: metadata/android/en-US/changelogs/<versionCode>.txt, one for each release
+- Pictures: metadata/android/en-US/images. .github/workflows/pictures.yml takes
+  the phone's, with made-up content.

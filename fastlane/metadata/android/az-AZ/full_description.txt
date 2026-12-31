@@ -1,0 +1,14 @@
+Domo Android telefonunuzu yerli şəbəkə və ya VPN ilə Mac-a qoşur. Hesab yoxdur, arada server yoxdur.
+
+- Bildirişlər, mesajlar və zənglər Mac-da, cavab vermək imkanı ilə
+- Fayllar və fotolar hər iki istiqamətdə
+- Ortaq mübadilə buferi, arxa planda da
+- Telefonun ekranı və tətbiqləri öz pəncərələrində
+- Cəld ayarlar, media idarəetməsi, telefonu zəng çaldırmaq və kilidləmək
+- Mac-dan yandırılan ani hotspot
+
+Mac-da da azad proqram təminatı olan Domo lazımdır: https://github.com/Genxster1998/D0M0. KDE Connect-in öz funksiyaları digər kompüterlərdəki KDE Connect və GSConnect ilə də işləyir.
+
+Shizuku məcburi deyil. O, arxa planda mübadilə buferi, cəld ayarlar, ani hotspot və adb olmadan ekran üçün lazımdır.
+
+Bu, Android üçün KDE Connect-in qeyri-rəsmi törəməsidir. KDE ilə əlaqəsi yoxdur, KDE tərəfindən təsdiqlənmir və dəstəklənmir.
