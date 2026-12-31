@@ -68,6 +68,7 @@ final class MirrorCenter {
     /// go somewhere in it, such as to a chat.
     func open(_ content: MirrorSession.Content, on link: PhoneLink, at place: AppPlace? = nil) {
         MenuPanel.close()
+        DomoService.shared.shizukuPlugin.askIfNeeded(for: link)
         if let app = content.app { catalog(for: link).markOpened(app) }
         if let open = window(showing: content, on: link) {
             show(open)

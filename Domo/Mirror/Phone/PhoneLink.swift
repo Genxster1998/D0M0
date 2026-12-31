@@ -21,6 +21,8 @@ nonisolated struct KnownPhone: Codable, Equatable, Sendable {
     /// Where adb may find it, best first.
     var hosts: [PhoneHost] = []
     var lastSeen = Date()
+    /// It has let this Mac in through Shizuku, so adb is only its spare way.
+    var usesShizuku: Bool?
 
     /// Adds what the phone says its addresses are now. Old ones stay for a
     /// while: a phone has another address on every network it visits.
@@ -266,12 +268,22 @@ final class PhoneLink: Identifiable {
     @discardableResult
     func run(_ command: String, input: String? = nil, _ privacy: Privacy = .usual, timeout: TimeInterval = 20) async throws -> ShellResult {
         guard let route = route ?? (privacy == .open ? plainRoutes.first : nil) else { throw ADBFailure.refused("\(name) isn't connected.") }
-        guard privacy != .secret || !route.isPlain else {
-            throw ADBFailure.refused("\(name) is only connected over Wi-Fi without encryption, and Domo never sends a PIN that way. Allow Domo in Shizuku on the phone, or use Tailscale or a cable.")
-        }
+        try check(privacy, on: route)
         let serial = route.serial
         let client = center.client
         return try await Background.run { try client.run(command, on: serial, input: input, timeout: timeout) }
+    }
+
+    /// Throws if a command like that can't be run right now.
+    func check(_ privacy: Privacy) throws {
+        guard let route else { throw ADBFailure.refused("\(name) isn't connected.") }
+        try check(privacy, on: route)
+    }
+
+    private func check(_ privacy: Privacy, on route: PhoneRoute) throws {
+        guard privacy != .secret || !route.isPlain else {
+            throw ADBFailure.refused("\(name) is only connected over Wi-Fi without encryption, and Domo never sends a PIN that way. Allow Domo in Shizuku on the phone, or use Tailscale or a cable.")
+        }
     }
 
     /// The same as root. The phone may ask its owner the first time.

@@ -47,6 +47,8 @@ final class FakePhone: @unchecked Sendable {
     var ports: [UInt16: UInt16] = [:]
     /// The addresses `adb connect` works with.
     var reachable: Set<String> = []
+    /// macOS keeps the server out of the local network.
+    var isBlocked = false
     /// adb's server came up without its key, and no phone lets it in.
     var isKeyless = false
     /// Runs as long as that server does.
@@ -57,6 +59,10 @@ final class FakePhone: @unchecked Sendable {
     /// Its servers run, and never send a picture.
     var isBlank = false
     var makeVideo: (Int, Int) throws -> SampleVideo = { try SampleVideo(width: $0, height: $1, count: 3) }
+    /// Its PIN, as long as it's locked.
+    var pin: String?
+    /// What was typed on its lock screen.
+    var typed: [String] = []
     /// What it says to commands with something in them.
     var answers: [(part: String, answer: String)] = []
     /// What the program for names and icons says.
@@ -208,6 +214,7 @@ final class FakePhone: @unchecked Sendable {
             case _ where request.hasPrefix("host:connect:"):
                 let address = String(request.dropFirst("host:connect:".count))
                 let answer = lock.withLock { () -> String in
+                    if isBlocked { return "failed to connect to '\(address)': No route to host" }
                     guard reachable.contains(address) else { return "failed to connect to \(address)" }
                     let isListed = devices.contains { $0.serial == address }
                     plugIn(address, state: isKeyless ? "unauthorized" : "device")
@@ -222,6 +229,7 @@ final class FakePhone: @unchecked Sendable {
                 // The next one is up at once, and has found the key.
                 lock.withLock {
                     isKeyless = false
+                    isBlocked = false
                     devices = []
                     trackers.forEach { $0.close() }
                     trackers = []
@@ -343,6 +351,17 @@ final class FakePhone: @unchecked Sendable {
             // adb starting over ends the shell that asked for it.
             if command.contains("ctl.restart adbd") { return socket.close() }
             try finish(socket, command.contains("getprop persist.adb.tcp.port") ? "5555\n" : "")
+        } else if command == PhoneUnlockSteps.enter {
+            let head = try socket.read(5)
+            let code = String(decoding: try socket.read(Int(head[1])), as: UTF8.self).trimmingCharacters(in: .newlines)
+            let isLocked = lock.withLock { () -> Bool in
+                typed.append(code)
+                if code == pin { pin = nil }
+                return pin != nil
+            }
+            try finish(socket, "typed\ndeviceLocked=\(isLocked ? 1 : 0)\n", hasInput: true)
+        } else if command == PhoneUnlockSteps.wake {
+            try finish(socket, "deviceLocked=\(lock.withLock { pin } == nil ? 0 : 1)\n")
         } else if let known = lock.withLock({ answers.first { command.contains($0.part) } }) {
             try finish(socket, known.answer)
         } else if command.hasPrefix("echo @@") {

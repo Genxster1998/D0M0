@@ -49,7 +49,8 @@ extension DeviceViewModel {
     func toggleLock() {
         switch lockToggle {
         case .lock: lockDevice()
-        case .wake, .unlock: linkForUnlocking.map { PhoneUnlocker.shared.unlock($0, deviceId: id) }
+        case .wake: linkForUnlocking.map { PhoneUnlocker.shared.unlock($0, deviceId: id) }
+        case .unlock: linkForUnlocking.map { PhoneUnlocker.shared.unlock($0, deviceId: id, isLocked: true) }
         }
     }
 }

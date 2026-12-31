@@ -192,6 +192,7 @@ final class ScanCenter {
     /// Goes to the phone's scan window, or opens one.
     func open(_ mode: ScanMode, on link: PhoneLink) {
         MenuPanel.close()
+        DomoService.shared.shizukuPlugin.askIfNeeded(for: link)
         let controller: ScanWindowController
         if let known = windows.first(where: { $0.model.link === link }) {
             controller = known

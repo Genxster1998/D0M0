@@ -82,6 +82,8 @@ final class DeviceSetup {
     }
 
     var page: Page
+    /// Instead of the devices nearby.
+    var showsCode = false
     /// Paired already when it began, so they aren't what it's waiting for.
     let before: Set<String>
     /// In the order they were found, so none moves when another turns up.

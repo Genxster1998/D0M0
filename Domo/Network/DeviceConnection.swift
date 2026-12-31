@@ -501,6 +501,9 @@ public final class DeviceConnection: @unchecked Sendable {
                 // We asked and they accepted.
                 cancelPairingTimeout()
                 completePairing()
+            case .requestedByPeer where sawCode(packet):
+                DomoLog("[DeviceConnection] \(info.deviceName) scanned the code after it had asked")
+                acceptPairing()
             case .requestedByPeer:
                 DomoLog("[DeviceConnection] Ignoring a second pairing request before the first one timed out")
             case .paired:
@@ -509,6 +512,11 @@ public final class DeviceConnection: @unchecked Sendable {
                 // verified, so this is the real device: start over.
                 guard packet.has("timestamp") else {
                     DomoLog("[DeviceConnection] Ignoring a pairing accept from a device already paired")
+                    return
+                }
+                if sawCode(packet) {
+                    DomoLog("[DeviceConnection] \(info.deviceName) scanned the code, and was paired already")
+                    send(packet: NetworkPacket(type: "kdeconnect.pair", body: ["pair": true]))
                     return
                 }
                 DomoLog("[DeviceConnection] \(info.deviceName) asked to pair again; it no longer trusts this Mac")
@@ -557,8 +565,20 @@ public final class DeviceConnection: @unchecked Sendable {
         }
         pairingTimestamp = timestamp
         pairState = .requestedByPeer
+        if sawCode(packet) {
+            DomoLog("[DeviceConnection] \(info.deviceName) scanned the code")
+            acceptPairing()
+            return
+        }
         startPairingTimeout()
         delegate?.deviceConnection(self, didUpdatePairState: .requestedByPeer)
+    }
+
+    /// Whether the request comes with a proof that this phone scanned the code
+    /// that this Mac shows. Showing it to the phone was the user's consent.
+    private func sawCode(_ packet: NetworkPacket) -> Bool {
+        guard let proof = packet.string(for: PairingOffer.proofField), let peerCertificateFingerprint else { return false }
+        return PairingOffers.shared.accept(proof, phone: peerCertificateFingerprint, timestamp: packet.int64(for: "timestamp"))
     }
 
     private func startPairingTimeout() {

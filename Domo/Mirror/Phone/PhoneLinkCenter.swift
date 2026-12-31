@@ -25,7 +25,11 @@ final class PhoneLinkCenter {
     static let shared = PhoneLinkCenter()
 
     enum ADBState: Equatable {
-        case off, starting, ready, noTool, noServer
+        /// Mirroring is off.
+        case off
+        /// Every phone does without it so far.
+        case unneeded
+        case starting, ready, noTool, noServer
     }
 
     enum Reach: Equatable {
@@ -52,7 +56,16 @@ final class PhoneLinkCenter {
     @ObservationIgnored let client: ADBClient
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let adbKey: ADBKey
+    @ObservationIgnored private var isRunning = false
+    /// Follows adb, once something needs it.
     @ObservationIgnored private var monitor: ADBMonitor?
+    /// Seconds that phones get to come in through Shizuku before adb is started
+    /// for them. Nil to start it at once.
+    @ObservationIgnored private let shizukuFirst: Double?
+    @ObservationIgnored private let cables: ADBCables
+    @ObservationIgnored private var doubts: Task<Void, Never>?
+    @ObservationIgnored private var undecided: Set<String> = []
+    @ObservationIgnored private var missing: Task<Void, Never>?
     /// Those of adb, and those that go through Shizuku.
     @ObservationIgnored private var devices: [ADBDevice] = []
     @ObservationIgnored private var fromADB: [ADBDevice] = []
@@ -66,7 +79,9 @@ final class PhoneLinkCenter {
 
     private static let key = "mirror_phones"
 
-    init(client: ADBClient = ADBClient(), defaults: UserDefaults = .standard, adbKey: ADBKey = ADBKey(), allowsPlain: Bool? = nil) {
+    init(client: ADBClient = ADBClient(), defaults: UserDefaults = .standard, adbKey: ADBKey = ADBKey(), allowsPlain: Bool? = nil, shizukuFirst: Double? = 8, cables: ADBCables = ADBCables()) {
+        self.shizukuFirst = shizukuFirst
+        self.cables = cables
         self.allowsPlain = allowsPlain ?? defaults.bool(forKey: MirrorSettings.plainKey)
         self.client = client
         self.defaults = defaults
@@ -78,18 +93,24 @@ final class PhoneLinkCenter {
     // MARK: - Running
 
     func start() {
-        guard monitor == nil else { return }
-        adb = .starting
-        let monitor = ADBMonitor(client: client, key: adbKey) { [weak self] event in
-            Background.main { [weak self] in self?.take(event) }
+        guard !isRunning else { return }
+        isRunning = true
+        adb = .unneeded
+        if shizukuFirst == nil {
+            needADB("always")
+        } else {
+            cables.start { [weak self] in self?.reconsider() }
         }
-        self.monitor = monitor
-        monitor.start()
         renew()
+        reconsider()
+        seekMissing()
 
         let paths = NWPathMonitor()
         paths.pathUpdateHandler = { [weak self] _ in
-            Background.main { [weak self] in self?.phones.forEach { $0.checkNow() } }
+            Background.main { [weak self] in
+                self?.phones.forEach { $0.checkNow() }
+                self?.seekMissing()
+            }
         }
         paths.start(queue: .main)
         self.paths = paths
@@ -100,9 +121,15 @@ final class PhoneLinkCenter {
 
     /// Mirroring was turned off. Leaves adb's server alone, as other apps may use it.
     func stop() {
-        guard let monitor else { return }
-        monitor.stop()
-        self.monitor = nil
+        guard isRunning else { return }
+        isRunning = false
+        monitor?.stop()
+        monitor = nil
+        cables.stop()
+        doubts?.cancel()
+        doubts = nil
+        missing?.cancel()
+        missing = nil
         paths?.cancel()
         paths = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
@@ -113,7 +140,99 @@ final class PhoneLinkCenter {
 
     /// After adb was installed or its place was chosen.
     func retry() {
-        if monitor == nil { start() } else { monitor?.retry() }
+        start()
+        if let monitor { monitor.retry() } else { needADB("asked for") }
+    }
+
+    // MARK: - Whether adb is needed
+
+    /// From now on, for as long as this runs.
+    func needADB(_ reason: String) {
+        guard isRunning, monitor == nil else { return }
+        if shizukuFirst != nil { DomoLog("[ADB] Needed: \(reason)") }
+        doubts?.cancel()
+        doubts = nil
+        adb = .starting
+        let monitor = ADBMonitor(client: client, key: adbKey) { [weak self] event in
+            Background.main { [weak self] in self?.take(event) }
+        }
+        self.monitor = monitor
+        monitor.start()
+    }
+
+    private func hasDoor(_ deviceId: String?) -> Bool {
+        deviceId.map { ShizukuDoor.find(ShizukuDoor.serial(for: $0)) != nil } ?? false
+    }
+
+    /// Why a phone can't do without adb, and whether that may still change in a moment.
+    private var need: (reason: String, isCertain: Bool)? {
+        for serial in cables.serials {
+            guard let link = phones.first(where: { $0.id == serial }) else { return ("a phone on a cable", true) }
+            if !hasDoor(link.known.deviceId) { return ("\(link.name) on a cable", link.known.usesShizuku != true) }
+        }
+        if let companion = companions.first(where: { $0.isConnected && !hasDoor($0.id) && !undecided.contains($0.id) }) {
+            return ("\(companion.name) doesn't offer Shizuku", false)
+        }
+        return nil
+    }
+
+    /// Whether a phone has Shizuku, and only its owner's word is missing.
+    func take(isUndecided: Bool, from deviceId: String) {
+        guard undecided.contains(deviceId) != isUndecided else { return }
+        if isUndecided { undecided.insert(deviceId) } else { undecided.remove(deviceId) }
+        reconsider()
+    }
+
+    private func reconsider() {
+        guard isRunning, monitor == nil, let shizukuFirst else { return }
+        guard let need else {
+            doubts?.cancel()
+            doubts = nil
+            return
+        }
+        if need.isCertain { return needADB(need.reason) }
+        guard doubts == nil else { return }
+        doubts = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(shizukuFirst))
+            guard let self, !Task.isCancelled else { return }
+            doubts = nil
+            if let need = self.need { needADB(need.reason) }
+        }
+    }
+
+    /// Without KDE Connect there's no Shizuku either. If a phone answers where
+    /// adb would be, adb finds the way back to it. Nothing is started for one
+    /// that isn't there.
+    private func seekMissing() {
+        guard isRunning, let shizukuFirst, phones.contains(where: isLost) else {
+            missing?.cancel()
+            missing = nil
+            return
+        }
+        guard missing == nil else { return }
+        missing = Task { [weak self] in
+            // Those that never used Shizuku needn't get the time for it.
+            for (pause, isForAll) in [(min(shizukuFirst, 1), false), (shizukuFirst * 4, true)] {
+                try? await Task.sleep(for: .seconds(pause))
+                guard let self, !Task.isCancelled else { return }
+                for link in phones where isLost(link) && (isForAll || link.known.usesShizuku == false) {
+                    _ = await connect(toBestOf: hosts(for: link))
+                }
+            }
+            if !Task.isCancelled { self?.missing = nil }
+        }
+    }
+
+    private func isLost(_ link: PhoneLink) -> Bool {
+        link.known.deviceId.map(isMissing) != false && !link.isOnline && link.plainRoutes.isEmpty && !link.known.hosts.isEmpty
+    }
+
+    /// Waits for it to be up, if it's going to be.
+    private func readyADB(_ reason: String) async -> ADBMonitor? {
+        needADB(reason)
+        let end = Date().addingTimeInterval(10)
+        while adb == .starting, Date() < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        return adb == .ready ? monitor : nil
     }
 
     private func take(_ event: ADBMonitor.Event) {
@@ -143,10 +262,11 @@ final class PhoneLinkCenter {
         ShizukuDoor.set(door, for: serial)
         dead.remove(serial)
         renew()
+        reconsider()
     }
 
     private func renew() {
-        let doors = monitor == nil ? [] : ShizukuDoor.serials.map { ADBDevice(serial: $0, state: .ready, model: "", isUSB: false) }
+        let doors = !isRunning ? [] : ShizukuDoor.serials.map { ADBDevice(serial: $0, state: .ready, model: "", isUSB: false) }
         let list = fromADB + doors
         // A connection adb lists again is a new one.
         let ready = Set(list.filter { $0.state == .ready }.map(\.serial))
@@ -202,6 +322,7 @@ final class PhoneLinkCenter {
                     for other in phones where other.known.deviceId == owner { other.known.deviceId = nil }
                     known.deviceId = owner
                 }
+                if owners[link.id] != nil { known.usesShizuku = true } else if known.usesShizuku == nil { known.usesShizuku = false }
                 link.known = known
             }
             link.update(routes: routes[link.id] ?? [], facts: newest[link.id], allowsPlain: allowsPlain)
@@ -250,13 +371,16 @@ final class PhoneLinkCenter {
     }
 
     func connect(toBestOf hosts: [PhoneHost]) async -> Reach {
-        guard let monitor else { return .silent }
+        guard isRunning, !hosts.isEmpty else { return .silent }
         // The key may be there by now.
-        if isKeyless { _ = try? await Background.run { monitor.replaceServer() } }
-        guard adb == .ready, !hosts.isEmpty, let host = await PhoneProbe.best(of: hosts) else { return .silent }
+        if isKeyless, let monitor { _ = try? await Background.run { monitor.replaceServer() } }
+        // No use in starting adb for a phone that isn't there.
+        guard let host = await PhoneProbe.best(of: hosts), let monitor = await readyADB("a phone answers at its port") else { return .silent }
         let address = host.address
         let isStale = devices.contains { $0.serial == address && $0.state == .offline } || dead.contains(address)
         let client = self.client
+        // They would lose their phone.
+        let hasWindows = !MirrorCenter.shared.windows.isEmpty
         do {
             try await Background.run {
                 if isStale { client.disconnect(from: address) }
@@ -266,7 +390,7 @@ final class PhoneLinkCenter {
                 } catch {
                     // A phone turns away a server that has no key. The next one is no stranger to it.
                     monitor.replaceServer()
-                    guard monitor.replacements > replacements else { throw error }
+                    guard monitor.replacements > replacements || !hasWindows && ADBMonitor.isBlocked(error) && monitor.replaceBlockedServer() else { throw error }
                     try client.connect(to: address)
                 }
             }
@@ -303,6 +427,8 @@ final class PhoneLinkCenter {
         save()
         for link in phones where !link.isOnline { link.checkNow() }
         onChange()
+        reconsider()
+        seekMissing()
     }
 
     /// Paired, and not connected right now.

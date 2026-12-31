@@ -62,6 +62,8 @@ struct ADBKeyTests {
             try server.run()
             servers.append(server)
             let number = server.processIdentifier
+            // It takes a moment longer the first time macOS sees this app.
+            for _ in 0..<200 where !ADBKey.arguments(of: number).contains("fork-server") { usleep(10_000) }
             try "--- adb starting (pid \(number)) ---\n12-25 21:02:15.648  \(number)  8503 E adb     : auth.cpp:421 Failed to load (or generate) user key\n"
                 .write(toFile: key.log, atomically: true, encoding: .utf8)
             return server
@@ -188,5 +190,26 @@ struct ADBKeyTests {
         #expect(reach == .connected)
         _ = try await bench.link()
         #expect(kills(bench) == 1)
+    }
+
+    /// Domo was updated, and the server from before isn't let into the network anymore.
+    @Test func replacesAServerThatIsKeptOut() async throws {
+        let disk = try Disk()
+        defer { disk.close() }
+        try disk.mount()
+        let bench = try Bench(adbKey: disk.key)
+        defer { bench.close() }
+        let host = PhoneHost(ip: "127.0.0.1", port: Int(bench.phone.port), kind: .local)
+        bench.phone.reachable = [host.address]
+        bench.phone.isBlocked = true
+        bench.center.start()
+        try #require(await eventually { bench.center.adb == .ready })
+        let reach = await bench.center.connect(toBestOf: [host])
+        #expect(reach == .connected && kills(bench) == 1)
+        // Not over and over, if that's not what it was.
+        bench.phone.isBlocked = true
+        try #require(await eventually { bench.center.adb == .ready })
+        let again = await bench.center.connect(toBestOf: [host])
+        #expect(again == .refused("failed to connect to '\(host.address)': No route to host") && kills(bench) == 1)
     }
 }

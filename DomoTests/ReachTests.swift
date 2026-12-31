@@ -125,4 +125,83 @@ struct ReachTests {
             try #require(await eventually(within: 6) { !link.isInUse }, "it's still needed")
         }
     }
+
+    // MARK: - Without adb
+
+    /// Phones that come in through Shizuku leave adb alone.
+    @Test func startsADBOnlyIfItIsNeeded() async throws {
+        let bench = try Bench(shizukuFirst: 0.3)
+        defer { bench.close() }
+        bench.center.start()
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(bench.center.adb == .unneeded && bench.phone.requests.isEmpty)
+        // This one is gone, and nobody answers at its port.
+        let reach = await bench.center.connect(toBestOf: [PhoneHost(ip: "127.0.0.1", port: 9, kind: .local)])
+        #expect(reach == .silent && bench.center.adb == .unneeded)
+
+        // It's there, and offers nothing else.
+        bench.center.update(companions: [Companion(id: "reach-adb", name: "Test Phone", host: "127.0.0.1", isConnected: true)])
+        #expect(bench.center.adb == .unneeded)
+        try #require(await eventually { bench.center.adb == .ready })
+    }
+
+    @Test func waitsForTheOwnersAnswer() async throws {
+        let bench = try Bench(shizukuFirst: 0.2)
+        defer { bench.close() }
+        bench.center.start()
+        bench.center.take(isUndecided: true, from: "reach-asked")
+        bench.center.update(companions: [Companion(id: "reach-asked", name: "Test Phone", host: "127.0.0.1", isConnected: true)])
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(bench.center.adb == .unneeded)
+        // The owner said no.
+        bench.center.take(isUndecided: false, from: "reach-asked")
+        try #require(await eventually { bench.center.adb == .ready })
+    }
+
+    @Test func startsADBForACable() async throws {
+        let cables = ADBCables(), bench = try Bench(shizukuFirst: 60, cables: cables)
+        defer { bench.close() }
+        bench.phone.plugIn(usb, usb: true)
+        bench.center.start()
+        #expect(bench.center.adb == .unneeded)
+        cables.plugIn(usb)
+        try #require(await eventually { bench.center.phones.first?.isOnline == true })
+        #expect(bench.center.phones.first?.known.usesShizuku == false)
+    }
+
+    @Test func startsADBForAPhoneThatAnswers() async throws {
+        let bench = try Bench(shizukuFirst: 60)
+        defer { bench.close() }
+        letIn(bench)
+        bench.center.start()
+        let reach = await bench.center.connect(toBestOf: [PhoneHost(ip: "127.0.0.1", port: Int(bench.phone.port), kind: .local)])
+        #expect(reach == .connected && bench.center.adb == .ready)
+    }
+
+    /// A phone that somebody took along isn't a reason to run anything.
+    @Test func leavesADBAloneForAnAbsentPhone() async throws {
+        let cables = ADBCables(), bench = try Bench(shizukuFirst: 0.2, cables: cables)
+        defer { bench.close() }
+        bench.phone.plugIn(usb, usb: true)
+        bench.center.start()
+        cables.plugIn(usb)
+        try #require(await eventually { bench.center.phones.first?.isOnline == true })
+        let link = try #require(bench.center.phones.first)
+        bench.phone.unplug(usb)
+        bench.center.stop()
+        #expect(!link.isOnline)
+
+        link.known.hosts = [PhoneHost(ip: "127.0.0.1", port: 9, kind: .local)]
+        bench.center.start()
+        try await Task.sleep(for: .seconds(2))
+        #expect(bench.center.adb == .unneeded)
+        bench.center.stop()
+
+        // The same one, back at home.
+        link.known.hosts = [PhoneHost(ip: "127.0.0.1", port: Int(bench.phone.port), kind: .local)]
+        letIn(bench)
+        bench.center.start()
+        try #require(await eventually { link.isOnline })
+        #expect(bench.center.adb == .ready)
+    }
 }

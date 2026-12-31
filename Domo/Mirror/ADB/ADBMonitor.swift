@@ -31,6 +31,7 @@ nonisolated final class ADBMonitor: @unchecked Sendable {
     private let replacing = NSLock()
     /// The servers that were.
     private var replaced = Set<pid_t>()
+    private var lastBlocked: Date?
 
     init(client: ADBClient, key: ADBKey = ADBKey(), onEvent: @escaping @Sendable (Event) -> Void) {
         self.client = client
@@ -79,7 +80,29 @@ nonisolated final class ADBMonitor: @unchecked Sendable {
         }
     }
 
-    /// How often that was done. Waits while it's being done.
+    /// macOS lets a server into the local network on behalf of the app that
+    /// started it. One that outlives that app, such as Domo before an update,
+    /// only gets as far as the router. The next one belongs to this Domo.
+    /// Blocking. For when Domo itself reaches a phone that adb has no route to.
+    func replaceBlockedServer(now: Date = Date()) -> Bool {
+        replacing.withLock {
+            // If that doesn't help, it isn't tried all the time.
+            guard ADBTool.path != nil, lastBlocked.map({ now.timeIntervalSince($0) > 600 }) != false else { return false }
+            lastBlocked = now
+            DomoLog("[ADB] Replacing the adb server, which macOS keeps out of the local network")
+            condition.withLock { isWoken = true }
+            client.stopServer()
+            try? ADBTool.startServer(for: client)
+            return true
+        }
+    }
+
+    static func isBlocked(_ error: Error) -> Bool {
+        guard case ADBFailure.refused(let reason)? = error as? ADBFailure else { return false }
+        return reason.localizedCaseInsensitiveContains("no route to host")
+    }
+
+    /// How often a server without its key was replaced. Waits while it's being done.
     var replacements: Int { replacing.withLock { replaced.count } }
 
     private func follow() {

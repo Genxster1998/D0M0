@@ -26,8 +26,11 @@ struct ShizukuTests {
         let device = ADBDevice(serial: serial, state: .ready, model: "", isUSB: false)
         let route = PhoneRoute(device, facts: PhoneFacts())
         #expect(route.kind == .shizuku && route.network == .local && route.host == nil)
-        // adb is faster, whichever way it goes.
-        #expect(RouteKind.tailscale < RouteKind.shizuku)
+        // It comes before anything that needs adb.
+        for kind in [RouteKind.usb, .usbNetwork, .tailscale, .local] {
+            let other = PhoneRoute(serial: "s", kind: kind, isPlain: false)
+            #expect(route.isBetter(than: other) && !other.isBetter(than: route))
+        }
         #expect(!route.isPlain)
     }
 
@@ -44,6 +47,34 @@ struct ShizukuTests {
         for better in [route("100.90.1.2:5555"), PhoneRoute(serial: "s", kind: .shizuku), route("192.168.1.20:37123", tls: 37123)] {
             #expect(better.isBetter(than: plain) && !plain.isBetter(than: better))
         }
+    }
+
+    /// A phone that was paired anew is known here, but has to allow this Mac again.
+    @Test func asksWhenThePhoneIsNeeded() async throws {
+        let plugin = ShizukuPlugin()
+        var questions: [String] = []
+        plugin.sendQuestion = { questions.append($0); return true }
+        let link = PhoneLink(known: KnownPhone(id: "s", name: "Phone", model: "Phone", deviceId: "a", usesShizuku: true), center: .shared)
+
+        #expect(plugin.request(for: link) == nil)
+        plugin.askIfNeeded(for: link)
+        plugin.showDemo(ShizukuState(), for: "a")
+        #expect(plugin.request(for: link) == "Phone hasn't allowed this Mac yet.")
+        plugin.askIfNeeded(for: link)
+        for _ in 0..<100 where questions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(questions == ["a"])
+        #expect(plugin.request(for: link) == "Look at Phone, and allow this Mac there.")
+
+        // No is an answer too.
+        let refused = ShizukuState(isRefused: true)
+        plugin.showDemo(refused, for: "a")
+        plugin.askIfNeeded(for: link)
+        #expect(plugin.request(for: link) == refused.advice)
+        plugin.showDemo(ShizukuState(isAllowed: true, port: 40_123), for: "a")
+        plugin.askIfNeeded(for: link)
+        #expect(plugin.request(for: link) == nil)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(questions == ["a"])
     }
 
     @Test func remainsAConnection() {

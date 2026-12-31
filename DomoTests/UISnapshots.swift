@@ -217,6 +217,24 @@ private final class BareWindow: NSWindow {
                          to: dir.appendingPathComponent("main-screen-no-adb-dark.png"))
     }
 
+    /// A phone that was paired anew, and hasn't let this Mac in again.
+    @Test(.enabled(if: outputDirectory != nil))
+    func asking() async throws {
+        let dir = try folder, plugin = DomoService.shared.shizukuPlugin
+        let link = PhoneLink(known: KnownPhone(id: "anew", name: "Pixel 9 Pro", model: "Pixel 9 Pro", deviceId: "mock_phone", usesShizuku: true), center: .shared)
+        PhoneLinkCenter.shared.showDemo([link])
+        MirrorCenter.shared.catalog(for: link).showDemo((1...60).map { PhoneApp(package: "org.example.app\($0)", activity: "", name: "App \($0)") }, icons: [:], recents: [])
+        plugin.showDemo(ShizukuState(), for: "mock_phone")
+        plugin.sendQuestion = { _ in true }
+        for hasAsked in [false, true] {
+            if hasAsked { plugin.ask("mock_phone") }
+            try await render(MainWindowView(appModel: .mock(), initialSection: .screen), size: CGSize(width: 900, height: 620), dark: !hasAsked, chrome: .hiddenTitle,
+                             to: dir.appendingPathComponent("main-screen-\(hasAsked ? "asked" : "unasked").png"))
+        }
+        plugin.showDemo(nil, for: "mock_phone")
+        PhoneLinkCenter.shared.showDemo([])
+    }
+
     /// Without a colour, everything still has to be readable with each kind of button.
     /// Those are 96 pictures, so only when DOMO_SNAPSHOT_COLORLESS asks for them.
     @Test(.enabled(if: outputDirectory != nil && ProcessInfo.processInfo.environment["DOMO_SNAPSHOT_COLORLESS"] != nil))
@@ -274,6 +292,9 @@ private final class BareWindow: NSWindow {
             few.scan.start()
             try await render(MenuBarView(appModel: few), size: nil, dark: dark, chrome: .none, to: dir.appendingPathComponent("menubar-scan-few-\(suffix).png"))
             few.scan.stop()
+            find.setup?.showsCode = true
+            try await render(MainWindowView(appModel: find), size: size, dark: dark, chrome: .hiddenTitle, to: dir.appendingPathComponent("add-code-\(suffix).png"))
+            find.setup?.showsCode = false
             find.availableDevices[0].isAwaitingPairing = true
             find.availableDevices[0].pairingCode = "54DC916E"
             // As small as the window gets.
@@ -281,6 +302,45 @@ private final class BareWindow: NSWindow {
             find.startSetup(at: .done("mock_phone"))
             try await render(MainWindowView(appModel: find), size: size, dark: dark, chrome: .hiddenTitle, to: dir.appendingPathComponent("add-done-\(suffix).png"))
             find.endSetup()
+        }
+    }
+
+    @Test(.enabled(if: outputDirectory != nil))
+    func unlocking() async throws {
+        let dir = try folder
+        let material = Appearance.shared.material
+        defer { Appearance.shared.material = material }
+        if ProcessInfo.processInfo.environment["DOMO_SNAPSHOT_QUIET"] != nil { Appearance.shared.material = .solid }
+        for dark in [false, true] {
+            let suffix = dark ? "dark" : "light"
+            func picture(_ name: String, _ window: UnlockWindow) async throws {
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                // The window itself, from the size it starts with.
+                window.setFrameOrigin(CGPoint(x: -9000, y: -9000))
+                window.orderBack(nil)
+                try await Task.sleep(for: .milliseconds(900))
+                print("[unlock] \(name) \(window.frame.size)")
+                try await save(window, to: dir.appendingPathComponent("unlock-\(name)-\(suffix).png"))
+            }
+            let attempt = UnlockAttempt(name: "Galaxy S20 FE", canSave: true)
+            let asking = UnlockWindow(attempt)
+            try await picture("ask", asking)
+            attempt.submit("0000")
+            try await picture("check", asking)
+            attempt.refuse()
+            try await picture("wrong", asking)
+            attempt.open()
+            try await picture("open", asking)
+            let saved = UnlockAttempt(name: "Galaxy S20 FE", canSave: true)
+            saved.check(saved: true)
+            let touching = UnlockWindow(saved)
+            try await picture("saved", touching)
+            saved.open()
+            try await picture("saved-open", touching)
+            let failed = UnlockAttempt(name: "Galaxy S20 FE", canSave: true)
+            failed.fail("This needs adb, or Shizuku with full control allowed on the phone.")
+            let refusing = UnlockWindow(failed)
+            try await picture("failed", refusing)
         }
     }
 

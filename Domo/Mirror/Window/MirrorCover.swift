@@ -70,7 +70,7 @@ struct MirrorCover: View {
 
     private var waiting: String {
         let link = session.link
-        if !link.isOnline { return PhoneLinkCenter.shared.obstacle ?? link.problem ?? "Looking for \(link.name)…" }
+        if !link.isOnline { return DomoService.shared.shizukuPlugin.request(for: link) ?? PhoneLinkCenter.shared.obstacle ?? link.problem ?? "Looking for \(link.name)…" }
         if session.phase == .reconnecting { return "Reconnecting…" }
         return session.content.app.map { "Opening \($0.name)…" } ?? "Starting…"
     }

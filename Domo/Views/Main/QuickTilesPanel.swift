@@ -24,7 +24,7 @@ struct QuickTilesPanel: View {
         } content: {
             Group {
                 if known.isEmpty {
-                    Text(link.isSearching ? "Looking for \(link.name)…" : "Wi-Fi, Bluetooth, the flashlight and more show up here once adb reaches \(link.name).")
+                    Text(DomoService.shared.shizukuPlugin.request(for: link) ?? (link.isSearching ? "Looking for \(link.name)…" : "Wi-Fi, Bluetooth, the flashlight and more show up here once Domo can reach \(link.name)."))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .glassRow()

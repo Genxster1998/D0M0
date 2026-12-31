@@ -228,7 +228,7 @@ private struct CameraStage: View {
 
     private var waiting: String {
         let link = model.link
-        return link.isOnline ? "Starting the camera again…" : PhoneLinkCenter.shared.obstacle ?? link.problem ?? "Looking for \(link.name)…"
+        return link.isOnline ? "Starting the camera again…" : DomoService.shared.shizukuPlugin.request(for: link) ?? PhoneLinkCenter.shared.obstacle ?? link.problem ?? "Looking for \(link.name)…"
     }
 
     private func message(_ text: String, symbol: String? = nil, button: String? = nil) -> some View {

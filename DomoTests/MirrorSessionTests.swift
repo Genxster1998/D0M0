@@ -34,9 +34,9 @@ final class Bench {
     let defaults: UserDefaults
     static let app = PhoneApp(package: "com.example.notes", activity: "com.example.notes.Main", name: "Notes")
 
-    init(adbKey: ADBKey = ADBKey(), allowsPlain: Bool = true) throws {
+    init(adbKey: ADBKey = ADBKey(), allowsPlain: Bool = true, shizukuFirst: Double? = nil, cables: ADBCables = ADBCables()) throws {
         defaults = try #require(UserDefaults(suiteName: name))
-        center = PhoneLinkCenter(client: phone.client, defaults: defaults, adbKey: adbKey, allowsPlain: allowsPlain)
+        center = PhoneLinkCenter(client: phone.client, defaults: defaults, adbKey: adbKey, allowsPlain: allowsPlain, shizukuFirst: shizukuFirst, cables: cables)
         settings = MirrorSettings(defaults: defaults)
     }
 

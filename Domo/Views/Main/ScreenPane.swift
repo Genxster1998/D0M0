@@ -47,6 +47,11 @@ struct ScreenPane: View {
                 .id(device.id)
         } else {
             ProgressView()
+                // It would have come in through Shizuku by now.
+                .task {
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled { center.needADB("the Screen section is open") }
+                }
         }
     }
 }
@@ -74,12 +79,14 @@ private struct PhoneScreens: View {
         let catalog = mirrors.catalog(for: link)
         let windows = mirrors.windows.filter { $0.session.link === link }
         let found = catalog.matching(search)
+        let request = DomoService.shared.shizukuPlugin.request(for: link)
         VStack(spacing: 0) {
             bar(found: found)
             Divider()
             if let note { noteRow(note) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if let deviceId = link.known.deviceId, request != nil { ShizukuOffer(deviceId: deviceId) }
                     if search.isEmpty {
                         if !windows.isEmpty {
                             PanelHeader("Open") {
@@ -104,7 +111,7 @@ private struct PhoneScreens: View {
                         }
                     }
                     AppGrid(apps: found, catalog: catalog, actions: actions, onPick: open)
-                    if !link.isOnline, search.isEmpty, let deviceId = link.known.deviceId, DomoService.shared.shizukuPlugin.states[deviceId] != nil {
+                    if !link.isOnline, request == nil, search.isEmpty, let deviceId = link.known.deviceId, DomoService.shared.shizukuPlugin.states[deviceId] != nil {
                         ShizukuOffer(deviceId: deviceId)
                     }
                 }
@@ -278,6 +285,11 @@ struct LinkStatus: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+            } else if let request = DomoService.shared.shizukuPlugin.request(for: link) {
+                Image(systemName: "hand.raised")
+                    .foregroundStyle(.orange)
+                Text(request)
+                    .help(request)
             } else if let obstacle = PhoneLinkCenter.shared.obstacle {
                 Image(systemName: "hand.raised")
                     .foregroundStyle(.orange)

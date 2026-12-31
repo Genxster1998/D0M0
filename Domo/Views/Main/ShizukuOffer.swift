@@ -9,8 +9,8 @@ import SwiftUI
 
 struct ShizukuOffer: View {
     let deviceId: String
-    /// Once the phone was asked, it's the owner's turn.
-    @State private var hasAsked = false
+    /// Then it's the owner's turn.
+    private var hasAsked: Bool { DomoService.shared.shizukuPlugin.asked.contains(deviceId) }
 
     var body: some View {
         let state = DomoService.shared.shizukuPlugin.states[deviceId]
@@ -26,7 +26,6 @@ struct ShizukuOffer: View {
                 if let state, state.isWorthAsking {
                     Button(hasAsked ? "Ask Again" : "Ask the Phone") {
                         DomoService.shared.shizukuPlugin.ask(deviceId)
-                        hasAsked = true
                     }
                     .fixedSize()
                 }

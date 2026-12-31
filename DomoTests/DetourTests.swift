@@ -21,6 +21,7 @@ private final class End: DeviceConnectionDelegate, @unchecked Sendable {
     var isConnected: Bool { lock.withLock { connected } }
     var isDisconnected: Bool { lock.withLock { disconnected } }
     var state: PairState? { lock.withLock { states.last } }
+    var wasAsked: Bool { lock.withLock { states.contains(.requestedByPeer) } }
     var packets: [NetworkPacket] { lock.withLock { received } }
 
     func deviceConnectionDidConnect(_ connection: DeviceConnection) { lock.withLock { connected = true } }
@@ -203,6 +204,44 @@ struct DetourTests {
         // The cable is pulled out.
         phone.unplug(usb)
         try #require(await eventually { mac.isDisconnected && other.isDisconnected })
+    }
+
+    @Test func whoSawTheCodeIsPairedAtOnce() async throws {
+        let own = DeviceIdentity.shared
+        try #require(!TrustStore.shared.isTrusted(deviceId: own.deviceId))
+        defer {
+            PairingOffers.shared.withdraw()
+            TrustStore.shared.remove(deviceId: own.deviceId, reason: "end of the test")
+        }
+        let door = try Door(), mac = End(), other = End()
+        let phoneSide = DeviceConnection(host: "127.0.0.1", port: Int(door.port), targetDeviceId: own.deviceId, isOutgoing: true)
+        phoneSide.delegate = other
+        phoneSide.connect()
+        try #require(await eventually { door.visitor != nil })
+        let macSide = DeviceConnection(socketFD: try #require(door.visitor), host: "127.0.0.1", port: 1)
+        defer { withExtendedLifetime((macSide, phoneSide)) {} }
+        macSide.delegate = mac
+        macSide.connect()
+        try #require(await eventually { mac.isConnected && other.isConnected })
+
+        func ask(_ secret: Data) {
+            let now = Int64(Date().timeIntervalSince1970)
+            let proof = PairingOffer.proof(secret: secret, phone: own.certificateFingerprint, mac: own.certificateFingerprint, timestamp: now)
+            phoneSide.send(packet: NetworkPacket(type: "kdeconnect.pair", body: ["pair": true, "timestamp": now, PairingOffer.proofField: proof]))
+        }
+        let offer = PairingOffers.shared.make()
+        ask(offer.secret)
+        try #require(await eventually { mac.state == .paired })
+        #expect(!mac.wasAsked && TrustStore.shared.isTrusted(deviceId: own.deviceId))
+
+        // Scanning again while paired changes nothing, and a used code asks the user.
+        ask(PairingOffers.shared.make().secret)
+        ask(offer.secret)
+        try #require(await eventually { mac.wasAsked })
+        #expect(mac.state == .requestedByPeer)
+        // Unless it scans the next one instead of waiting.
+        ask(PairingOffers.shared.make().secret)
+        try #require(await eventually { mac.state == .paired })
     }
 
     /// Sends a file from one side, and returns what the other side gets at the

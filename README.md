@@ -39,7 +39,9 @@ It works over USB, the local network or Tailscale, with no servers or accounts i
 
 - **Mac:** macOS 15 or later, Apple silicon or Intel
 - **Phone:** Android 7 or later. Root isn't needed
-- **adb,** for the phone's screen and apps: `brew install android-platform-tools`. Leave it where Homebrew puts it, or in [another place Domo looks](https://github.com/Genxster1998/D0M0/wiki/Requirements#adb). [Shizuku](https://shizuku.rikka.app) on the phone does it without adb
+- **For the phone's screen and apps,** one of these two:
+  - [Shizuku](https://shizuku.rikka.app) on the phone. Domo uses it first, and the Mac needs nothing else
+  - **adb** on the Mac, which Domo starts only for phones without Shizuku: `brew install android-platform-tools`. Leave it where Homebrew puts it, or in [another place Domo looks](https://github.com/Genxster1998/D0M0/wiki/Requirements#adb)
 - **scrcpy** doesn't have to be installed: its server is included
 
 ## Install

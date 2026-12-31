@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Combine
 import LocalAuthentication
 import Observation
 
@@ -27,24 +28,47 @@ nonisolated enum PhoneUnlockSteps {
     """
 
     /// Turns on the screen and gets rid of what can be swiped away. What's left
-    /// is where the PIN goes.
-    static let wake = ask + """
-    # Some phones have a setting of their own that allows this.
-    input keyevent KEYCODE_WAKEUP || exit 1
-    wm dismiss-keyguard
-    sleep 0.7
+    /// is where the PIN goes. Phones overlook the first call for it while their
+    /// screen is still turning on, so it comes twice.
+    private static let light = """
+    awake() { dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; }
+    # That alone takes over a second on old phones, which is time enough.
+    again() { [ "$(getprop ro.build.version.sdk)" -lt 26 ] || wm dismiss-keyguard; }
+    light() {
+      if ! awake; then
+        # Some phones have a setting of their own that allows this.
+        input keyevent KEYCODE_WAKEUP || exit 1
+        try=0
+        while [ $try -lt 10 ] && ! awake; do sleep 0.05; try=$((try + 1)); done
+      fi
+      wm dismiss-keyguard
+      [ "$(state)" = deviceLocked=0 ] && return
+      sleep 0.4
+      again
+      sleep 0.4
+    }
+
+    """
+
+    static let wake = ask + light + """
+    light
     state
     """
 
     /// The code comes from the input, so it's in no command that might be logged.
-    static let enter = ask + """
+    /// It's only typed where it belongs, and not into an app that is open.
+    static let enter = ask + light + """
     IFS= read -r code
-    input text "$code"
-    input keyevent KEYCODE_ENTER
-    for try in 1 2 3 4 5 6 7 8 9 10; do
-      sleep 0.3
-      [ "$(state)" = deviceLocked=0 ] && break
-    done
+    if awake; then again; sleep 0.3; else light; fi
+    if [ "$(state)" != deviceLocked=0 ]; then
+      input text "$code" && input keyevent KEYCODE_ENTER || exit 1
+      echo typed
+      try=0
+      while [ $try -lt 25 ] && [ "$(state)" != deviceLocked=0 ]; do
+        sleep 0.1
+        try=$((try + 1))
+      done
+    fi
     state
     """
 
@@ -57,6 +81,9 @@ nonisolated enum PhoneUnlockSteps {
         default: nil
         }
     }
+
+    /// Whether it was this code that opened it.
+    static func isRight(_ text: String) -> Bool { isLocked(text) == false && text.contains("typed") }
 
     /// Whether Android can be made to type it. It takes "%s" for a space.
     static func canType(_ code: String) -> Bool {
@@ -72,119 +99,184 @@ final class PhoneUnlocker {
     private(set) var busy: Set<String> = []
     /// Phones whose code is saved.
     private(set) var saved: Set<String> = []
-    @ObservationIgnored private let safe = PhoneCodeSafe.shared
+    @ObservationIgnored private let safe: PhoneCodeSafe
+    /// Puts the window for an attempt on the screen.
+    @ObservationIgnored private let present: (UnlockAttempt) -> Void
+    /// What phones tell about their lock by themselves, whenever it changes.
+    @ObservationIgnored private let locks: AnyPublisher<[String: Bool], Never>
+    /// How often in a row the saved code of a phone didn't open it.
+    @ObservationIgnored private var doubts: [String: Int] = [:]
+
+    init(safe: PhoneCodeSafe = .shared,
+         locks: AnyPublisher<[String: Bool], Never> = DomoService.shared.lockDevicePlugin.$isLocked.eraseToAnyPublisher(),
+         present: @escaping (UnlockAttempt) -> Void = { UnlockWindow.open($0) }) {
+        self.safe = safe
+        self.locks = locks
+        self.present = present
+    }
 
     func hasCode(for deviceId: String) -> Bool { saved.contains(deviceId) || safe.hasCode(for: deviceId) }
 
     func forget(_ deviceId: String) {
         safe.forget(deviceId)
         saved.remove(deviceId)
+        doubts[deviceId] = nil
     }
 
-    func unlock(_ link: PhoneLink, deviceId: String) {
+    /// Whoever knows that the phone is locked needn't wait for it to say so.
+    func unlock(_ link: PhoneLink, deviceId: String, isLocked: Bool = false) {
         guard busy.insert(deviceId).inserted else { return }
         Task {
+            let attempt = UnlockAttempt(name: link.name, canSave: PhoneCodeSafe.isAvailable)
             defer { busy.remove(deviceId) }
             do {
-                try await unlock(link, deviceId)
+                try await unlock(link, deviceId, isLocked, attempt)
             } catch {
                 DomoLog("[Unlock] \(link.name): \(type(of: error))")
-                await tell("\(link.name) couldn't be unlocked", error.localizedDescription)
+                if attempt.phase == .closed { return }
+                if !attempt.isShown { present(attempt) }
+                attempt.fail(Self.explain(error, link.name))
             }
         }
     }
 
-    private func unlock(_ link: PhoneLink, _ deviceId: String) async throws {
+    private static func explain(_ error: Error, _ name: String) -> String {
+        let said = error.localizedDescription
+        guard said.contains("INJECT_EVENTS") || said.contains("SecurityException") else { return said }
+        return "\(name) doesn't let Domo type. On Xiaomi phones, turn on “USB debugging (Security settings)” in the developer options."
+    }
+
+    private func unlock(_ link: PhoneLink, _ deviceId: String, _ isLocked: Bool, _ attempt: UnlockAttempt) async throws {
+        let shizuku = DomoService.shared.shizukuPlugin
+        shizuku.askIfNeeded(for: link)
         guard await link.connects(within: 8) else {
-            throw ADBFailure.refused("This needs adb, or Shizuku with full control allowed on the phone.")
+            throw ADBFailure.refused(shizuku.request(for: link) ?? "This needs adb, or Shizuku with full control allowed on the phone.")
         }
         // Not asleep again before the code is typed here.
         link.hold()
         defer { link.release() }
-        guard PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake).text) != false else { return }
 
-        // Before anybody types it.
-        try await link.run("true", .secret)
-        guard let (code, isSaved) = try await code(for: link, deviceId) else { return }
-        // It may have gone dark while somebody looked for the right key.
-        guard PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake).text) != false else { return }
-        let isLocked = PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.enter, input: code + "\n", .secret).text)
-        DomoLog("[Unlock] \(link.name): \(isLocked == false ? "open" : "still locked")")
-        guard isLocked != false else { return }
-        // Never the same one again by itself.
-        if isSaved { forget(deviceId) }
-        await tell("\(link.name) is still locked", isSaved
-            ? "The saved PIN didn't open it, so Domo has forgotten it. Unlock the phone by hand if you aren't sure of its PIN: after a few wrong ones it makes you wait."
-            : "That PIN didn't open it. After a few wrong ones, the phone makes you wait. Domo doesn't try again by itself.")
-    }
-
-    /// Nil if whoever was asked thought better of it.
-    private func code(for link: PhoneLink, _ deviceId: String) async throws -> (String, isSaved: Bool)? {
-        if safe.hasCode(for: deviceId) {
-            let context = LAContext()
-            context.localizedReason = "unlock \(link.name)"
-            let safe = self.safe
-            do {
-                let code = try await Background.run { try safe.code(for: deviceId, with: context) }
-                return (code, true)
-            } catch PhoneCodeSafe.Failure.broken {
-                forget(deviceId)
-            } catch {
-                // Cancelled, or not the right finger.
-                DomoLog("[Unlock] Touch ID: \((error as NSError).code)")
-                return nil
+        let start = Date()
+        func seconds() -> String { String(format: "%.1f s", Date().timeIntervalSince(start)) }
+        // Nobody knows sooner than the phone, whoever opens it.
+        let telling = locks.map { $0[deviceId] }.removeDuplicates().dropFirst().filter { $0 == false }.receive(on: DispatchQueue.main).sink { _ in
+            MainActor.assumeIsolated {
+                if attempt.phase == .asking || attempt.phase == .checking { DomoLog("[Unlock] \(link.name) says it's open after \(seconds())") }
+                attempt.open()
             }
         }
-        guard let (code, isToBeSaved) = await askForCode(link.name) else { return nil }
-        guard PhoneUnlockSteps.canType(code) else {
-            throw ADBFailure.refused("Domo can only type letters, digits and signs that are on an English keyboard.")
+        defer { telling.cancel() }
+
+        // The phone gets ready while its owner looks for the right key.
+        var waking = wake(link)
+        var lastWake = Date()
+        if !isLocked, try await waking.value == false { return }
+        // Before anybody types it.
+        try link.check(.secret)
+
+        var isSaved = false, code: String?, refused: String?
+        if safe.hasCode(for: deviceId) {
+            switch await savedCode(for: link, deviceId) {
+            case .code(let known): (code, isSaved) = (known, true)
+            case .broken: forget(deviceId)
+            case .refused: return
+            }
         }
-        if isToBeSaved {
-            try safe.save(code, for: deviceId)
-            saved.insert(deviceId)
+        if code != nil { attempt.check(saved: true) }
+        present(attempt)
+
+        let watch = Task { [waking] in
+            // Something else has opened it, or it can't be reached.
+            do {
+                if try await waking.value == false { attempt.open() }
+            } catch { attempt.fail(Self.explain(error, link.name)) }
         }
-        return (code, isToBeSaved)
+        defer { watch.cancel() }
+
+        while true {
+            if code == nil {
+                switch await attempt.next() {
+                case .typing:
+                    // Phones go dark again soon.
+                    if Date().timeIntervalSince(lastWake) > 4 { (waking, lastWake) = (wake(link), Date()) }
+                    continue
+                case .code(let typed): code = typed
+                case .over: return
+                }
+            }
+            guard let entered = code else { return }
+            code = nil
+            guard PhoneUnlockSteps.canType(entered) else {
+                attempt.refuse("Domo can only type letters, digits and signs that are on an English keyboard.")
+                continue
+            }
+            if try await waking.value == false { return attempt.open() }
+            guard attempt.phase == .checking else { return }
+            let isReady = seconds(), answer: String
+            do {
+                answer = try await link.run(PhoneUnlockSteps.enter, input: entered + "\n", .secret).text
+            } catch {
+                // The connection broke, but maybe not before it was typed.
+                guard try await wake(link).value == false else { throw error }
+                return attempt.open()
+            }
+            guard let isLocked = PhoneUnlockSteps.isLocked(answer) else { throw ADBFailure.refused("\(link.name) doesn't say whether it's unlocked.") }
+            DomoLog("[Unlock] \(link.name): \(isLocked ? "still locked" : "open"), ready after \(isReady), done after \(seconds())")
+            lastWake = Date()
+            if !isLocked {
+                let isRight = PhoneUnlockSteps.isRight(answer)
+                // The saved one was right all along, or there's another now.
+                if isRight, !isSaved, refused != nil, refused != entered { forget(deviceId) }
+                if isRight { doubts[deviceId] = nil }
+                if isRight, attempt.phase != .closed, attempt.saves, !isSaved {
+                    do {
+                        try safe.save(entered, for: deviceId)
+                        saved.insert(deviceId)
+                    } catch { attempt.note = "Its PIN couldn't be saved: \(error.localizedDescription)" }
+                }
+                attempt.open()
+                return
+            }
+            if isSaved {
+                // It may not have been the code's fault, but only once.
+                isSaved = false
+                refused = entered
+                doubts[deviceId, default: 0] += 1
+                let isOver = doubts[deviceId, default: 0] > 1
+                if isOver { forget(deviceId) }
+                attempt.refuse(isOver ? "The saved PIN didn't open it again, so Domo has forgotten it." : "The saved PIN didn't open it. Enter it here.")
+            } else {
+                attempt.refuse()
+            }
+        }
     }
 
-    // MARK: - Windows
-
-    /// From the run loop itself: the main queue has to go on while they're open.
-    private func show<Answer: Sendable>(_ work: @escaping @MainActor () -> Answer) async -> Answer {
-        await withCheckedContinuation { continuation in
-            RunLoop.main.perform { MainActor.assumeIsolated { continuation.resume(returning: work()) } }
+    /// Whether the phone still wants its code once it's awake.
+    private func wake(_ link: PhoneLink) -> Task<Bool?, Error> {
+        Task {
+            do {
+                return PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake, timeout: 8).text)
+            } catch is SocketFailure {
+                // Phones are slow to answer when they've just gone to sleep.
+                return PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake).text)
+            }
         }
     }
 
-    private func askForCode(_ name: String) async -> (String, Bool)? {
-        await show {
-            let alert = NSAlert()
-            alert.messageText = "Unlock \(name)"
-            alert.informativeText = "Enter the phone's PIN or password. A pattern can't be entered from here."
-            alert.addButton(withTitle: "Unlock")
-            alert.addButton(withTitle: "Cancel")
-            let field = NSSecureTextField(frame: NSRect(x: 0, y: PhoneCodeSafe.isAvailable ? 26 : 0, width: 230, height: 24))
-            field.placeholderString = "PIN or password"
-            let box = NSButton(checkboxWithTitle: "Save it and use Touch ID from now on", target: nil, action: nil)
-            box.setFrameOrigin(.zero)
-            box.state = .off
-            let content = NSView(frame: NSRect(x: 0, y: 0, width: max(230, box.frame.width), height: field.frame.maxY))
-            content.addSubview(field)
-            if PhoneCodeSafe.isAvailable { content.addSubview(box) }
-            alert.accessoryView = content
-            alert.window.initialFirstResponder = field
-            NSApp.activate()
-            guard alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return nil }
-            return (field.stringValue, box.state == .on)
-        }
-    }
+    private enum Saved { case code(String), broken, refused }
 
-    private func tell(_ title: String, _ text: String) async {
-        await show {
-            let alert = NSAlert()
-            alert.messageText = title
-            alert.informativeText = text
-            NSApp.activate()
-            alert.runModal()
+    private func savedCode(for link: PhoneLink, _ deviceId: String) async -> Saved {
+        let context = LAContext()
+        context.localizedReason = "unlock \(link.name)"
+        let safe = self.safe
+        do {
+            return .code(try await Background.run { try safe.code(for: deviceId, with: context) })
+        } catch PhoneCodeSafe.Failure.broken {
+            return .broken
+        } catch {
+            // Cancelled, or not the right finger.
+            DomoLog("[Unlock] Touch ID: \((error as NSError).code)")
+            return .refused
         }
     }
 }

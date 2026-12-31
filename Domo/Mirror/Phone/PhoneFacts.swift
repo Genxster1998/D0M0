@@ -214,9 +214,11 @@ nonisolated struct PhoneRoute: Hashable, Sendable {
         return facts.encryptedPort.map { device.serial.hasSuffix(":\($0)") } ?? false
     }
 
-    /// Not encrypted is worse than anything else.
+    /// Not encrypted is worse than anything else. Shizuku comes first: it goes
+    /// where KDE Connect goes, and needs neither adb nor its key on this Mac.
     func isBetter(than other: PhoneRoute) -> Bool {
         if isPlain != other.isPlain { return !isPlain }
+        if (kind == .shizuku) != (other.kind == .shizuku) { return kind == .shizuku }
         return kind.rawValue < other.kind.rawValue
     }
 

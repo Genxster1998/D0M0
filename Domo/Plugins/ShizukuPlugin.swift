@@ -69,6 +69,8 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
     let supportedPacketTypes = [ShizukuPlugin.stateType]
     /// Of connected phones that know what this is.
     private(set) var states: [String: ShizukuState] = [:]
+    /// Where the question is on the phone's screen, or was.
+    private(set) var asked: Set<String> = []
     @ObservationIgnored private var connections: [String: DeviceConnection] = [:]
 
     func onConnected(connection: DeviceConnection) {
@@ -82,6 +84,8 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
         guard let deviceId = connection.peerDeviceInfo?.deviceId, connections[deviceId] === connection else { return }
         connections[deviceId] = nil
         states[deviceId] = nil
+        asked.remove(deviceId)
+        PhoneLinkCenter.shared.take(isUndecided: false, from: deviceId)
         PhoneLinkCenter.shared.take(nil, from: deviceId)
     }
 
@@ -91,6 +95,8 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
         let state = ShizukuState(packet)
         if states[deviceId] != state { DomoLog("[Shizuku] \(phone.deviceName): \(state.helper.rawValue), \(state.isAllowed ? "allowed" : "not allowed")") }
         states[deviceId] = state
+        if !state.isWorthAsking { asked.remove(deviceId) }
+        PhoneLinkCenter.shared.take(isUndecided: state.isWorthAsking, from: deviceId)
         startAgain(deviceId, state)
         DomoService.shared.hotspotPlugin.controlChanged(deviceId, isAllowed: state.isAllowed, isReady: state.helper == .ready)
         // Through a cable's detour only KDE Connect's own port can be reached,
@@ -133,9 +139,37 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
         }
     }
 
+    /// False for a phone that isn't connected. Replaced in tests.
+    @ObservationIgnored lazy var sendQuestion: (String) -> Bool = { [unowned self] deviceId in
+        guard let connection = connections[deviceId] else { return false }
+        DomoLog("[Shizuku] Asking \(connection.peerDeviceInfo?.deviceName ?? "the phone") to let this Mac in")
+        connection.send(packet: NetworkPacket(type: Self.requestType, body: ["ask": true]))
+        return true
+    }
+
     /// Has the phone ask its owner.
     func ask(_ deviceId: String) {
-        connections[deviceId]?.send(packet: NetworkPacket(type: Self.requestType, body: ["ask": true]))
+        if sendQuestion(deviceId) { asked.insert(deviceId) }
+    }
+
+    /// The same for somebody who wants to use the phone right now, if there's
+    /// no other way to it.
+    func askIfNeeded(for link: PhoneLink) {
+        guard !link.isOnline, let deviceId = link.known.deviceId, states[deviceId]?.isWorthAsking == true else { return }
+        Task {
+            // Over adb it may be there in a moment.
+            if link.known.usesShizuku != true, await link.connects(within: 5) { return }
+            guard !link.isOnline, states[deviceId]?.isWorthAsking == true else { return }
+            ask(deviceId)
+        }
+    }
+
+    /// What the owner has to do on a phone that only opens that way.
+    func request(for link: PhoneLink) -> String? {
+        guard !link.isOnline, let deviceId = link.known.deviceId, let state = states[deviceId] else { return nil }
+        if state.isWorthAsking, asked.contains(deviceId) { return "Look at \(link.name), and allow this Mac there." }
+        guard link.known.usesShizuku == true, state.helper != .ready || !state.isAllowed else { return nil }
+        return state.isWorthAsking ? "\(link.name) hasn't allowed this Mac yet." : state.advice
     }
 
     #if DEBUG

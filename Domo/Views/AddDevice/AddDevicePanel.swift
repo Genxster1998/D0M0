@@ -145,6 +145,7 @@ private struct WelcomePage: View {
 
 private struct QRCode: View {
     let text: String
+    var label = "A code with the address of KDE Connect"
 
     private var picture: CGImage? {
         let filter = CIFilter.qrCodeGenerator()
@@ -162,7 +163,7 @@ private struct QRCode: View {
                 .scaledToFit()
                 .padding(7)
                 .background(.white, in: .rect(cornerRadius: GlassMetrics.panelRadius))
-                .accessibilityLabel("A code with the address of KDE Connect")
+                .accessibilityLabel(label)
         }
     }
 }
@@ -187,8 +188,30 @@ private struct FindPage: View {
     }
 
     var body: some View {
+        if setup.showsCode {
+            CodeView()
+                .frame(height: Self.height)
+        } else {
+            nearby
+        }
+        PageButtons {
+            Button("Close") { appModel.endSetup() }
+                .keyboardShortcut(.cancelAction)
+            Spacer()
+            if !setup.showsCode {
+                Button("Connect by Address…") { appModel.isShowingConnectByIP = true }
+            }
+            Button(setup.showsCode ? "Look Nearby" : "Show QR Code") { setup.showsCode.toggle() }
+        }
+        .animation(.smooth(duration: 0.25), value: chosen?.id)
+    }
+
+    private static let height: CGFloat = 252
+
+    @ViewBuilder
+    private var nearby: some View {
         DeviceRadar(scan: appModel.scan, devices: devices) { $0.pair() }
-            .frame(height: 252)
+            .frame(height: Self.height)
             .clipped()
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -229,13 +252,39 @@ private struct FindPage: View {
             .padding(.vertical, 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
-        PageButtons {
-            Button("Close") { appModel.endSetup() }
-                .keyboardShortcut(.cancelAction)
-            Spacer()
-            Button("Connect by Address…") { appModel.isShowingConnectByIP = true }
+    }
+}
+
+/// For Domo for Android to scan. KDE Connect can't.
+private struct CodeView: View {
+    @State private var offer: PairingOffer?
+
+    var body: some View {
+        HStack(spacing: 18) {
+            QRCode(text: offer?.text ?? "", label: "A code that pairs a phone with this Mac")
+                .frame(width: 200, height: 200)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Pair with a Code").font(.headline)
+                Text("In Domo for Android, open Devices and tap the code at the top. Then point the phone here.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Whoever scans it is paired at once. It works for one phone, and changes every two minutes.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .animation(.smooth(duration: 0.25), value: chosen?.id)
+        .padding(.horizontal, 20)
+        .task {
+            // A new one before the old one ends, or once it has been used.
+            while !Task.isCancelled {
+                if offer.map({ PairingOffers.shared.isOpen($0, at: Date().addingTimeInterval(10)) }) != true {
+                    offer = PairingOffers.shared.make()
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .onDisappear { PairingOffers.shared.withdraw() }
     }
 }
 
@@ -272,6 +321,11 @@ private struct DonePage: View {
         PageButtons {
             if let device, device.canBeMirrored {
                 Button("Set Up Screen & Apps…") {
+                    if let link = PhoneLinkCenter.shared.link(for: device.id) {
+                        DomoService.shared.shizukuPlugin.askIfNeeded(for: link)
+                    } else if DomoService.shared.shizukuPlugin.states[device.id]?.isWorthAsking == true {
+                        DomoService.shared.shizukuPlugin.ask(device.id)
+                    }
                     appModel.section = .screen
                     appModel.endSetup()
                 }
