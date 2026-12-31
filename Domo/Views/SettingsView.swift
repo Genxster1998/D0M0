@@ -295,6 +295,7 @@ private struct GeneralSettings: View {
     @AppStorage(RailMode.sectionsKey) private var railMode: RailMode = .pinned
     @AppStorage(TabBarStyle.settingKey) private var tabBarStyle: TabBarStyle = .icons
     @AppStorage(SyncRecovery.cableKey) private var syncsOverUSB = true
+    @AppStorage(BluetoothPlugin.settingKey) private var syncsOverBluetooth = false
     @AppStorage(Updates.automaticKey) private var looksForUpdates = true
     @AppStorage(Updates.installsKey) private var installsUpdates = false
 
@@ -376,6 +377,19 @@ private struct GeneralSettings: View {
                 Text("USB")
             } footer: {
                 Text("Notifications, messages, files and everything else then go through the cable, until it's unplugged. The phone needs USB debugging, as for its screen.")
+            }
+
+            Section {
+                Toggle("Connect over Bluetooth when there's no network", isOn: $syncsOverBluetooth)
+                    .onChange(of: syncsOverBluetooth) { DomoService.shared.bluetoothPlugin.settingChanged() }
+                ForEach(DomoService.shared.bluetoothPlugin.obstacles.sorted { $0.key < $1.key }, id: \.key) { id, obstacle in
+                    Label("\(TrustStore.shared.pairedDevice(for: id)?.deviceName ?? "A phone"): \(obstacle.text)", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Bluetooth (Experimental)")
+            } footer: {
+                Text("For notifications, messages, the clipboard and small files, as it's slow. The phone needs Domo for Android and has to be connected once after this is turned on. A network takes over as soon as there's one.")
             }
 
             Section("Identity") {

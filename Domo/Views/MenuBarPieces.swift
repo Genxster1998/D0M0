@@ -487,7 +487,7 @@ extension PhoneNotification {
 extension DeviceViewModel {
     /// How it's connected, and its mobile network.
     var connectionLine: String {
-        let route = isViaCable ? "USB" : isViaTailscale ? "Tailscale" : "Wi-Fi"
+        let route = isViaCable ? "USB" : isViaBluetooth ? "Bluetooth" : isViaTailscale ? "Tailscale" : "Wi-Fi"
         guard let networkType, !networkType.isEmpty, networkType != route else { return route }
         return "\(route) · \(networkType)"
     }

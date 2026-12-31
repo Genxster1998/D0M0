@@ -28,7 +28,7 @@
 	<key>NSLocationUsageDescription</key>
 	<string>macOS tells the names of Wi-Fi networks only to apps with this permission. Domo needs them to join your phone's hotspot, and doesn't look at your location.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Domo asks your phone for its hotspot over Bluetooth when this Mac isn't online.</string>
+	<string>Domo reaches your phone over Bluetooth when there's no network, and asks it for its hotspot.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_kdeconnect._udp</string>

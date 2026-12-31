@@ -115,6 +115,19 @@ struct PhoneUnlockTests {
         #expect(shown == nil)
     }
 
+    /// A click is never without an answer.
+    @Test func saysThatItCannotReachThePhone() async throws {
+        let link = PhoneLink(known: KnownPhone(id: "s", name: "Phone", model: "Phone", deviceId: "nobody", usesShizuku: true), center: PhoneLinkCenter(shizukuFirst: 60))
+        #expect(!link.takesCommands)
+        var shown: UnlockAttempt?
+        let unlocker = PhoneUnlocker(safe: safe()) { $0.isShown = true; shown = $0 }
+        unlocker.unlock(link, deviceId: "nobody", isLocked: true)
+        try #require(await eventually { shown?.phase == .checking })
+        for _ in 0..<100 where shown?.phase == .checking { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(shown?.phase == .failed && shown?.problem?.contains("Shizuku") == true)
+        try #require(await eventually { unlocker.busy.isEmpty })
+    }
+
     /// By its owner's finger, for example, or faster than adb tells.
     @Test func believesThePhone() async throws {
         let bench = try Bench()

@@ -34,6 +34,7 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
     let shizukuPlugin = ShizukuPlugin()
     let quickTilesPlugin = QuickTilesPlugin()
     let hotspotPlugin = HotspotPlugin()
+    let bluetoothPlugin = BluetoothPlugin()
     let callControlPlugin = CallControlPlugin()
     public let connectivityReportPlugin = ConnectivityReportPlugin()
     public let telephonyPlugin = TelephonyPlugin()
@@ -102,7 +103,8 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
             photosPlugin,
             shizukuPlugin,
             quickTilesPlugin,
-            hotspotPlugin
+            hotspotPlugin,
+            bluetoothPlugin
         ]
         udpDiscovery.delegate = self
         mdnsDiscovery.delegate = self
@@ -114,6 +116,7 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
         isRunning = true
 
         hotspotPlugin.load()
+        BluetoothRecovery.shared.start()
         tcpListener.start()
         udpDiscovery.start()
         mdnsDiscovery.start(advertising: DeviceIdentity.shared.toDeviceInfo(tcpPort: Int(tcpListener.activePort)))
@@ -202,6 +205,11 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
         connectionLock.withLock { activeConnections[deviceId] }
     }
 
+    func isConnecting(to deviceId: String) -> Bool { pendingConnections["out_\(deviceId)"] != nil }
+
+    /// Something else of the device stopped answering.
+    func doubt(_ deviceId: String) { connectedDevices[deviceId]?.checkNow() }
+
     nonisolated public func connectedHosts() -> Set<String> {
         connectionLock.withLock {
             Set(activeHosts.values)
@@ -217,7 +225,7 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
                 self.discoveredDevices.append(deviceInfo)
             }
 
-            if let conn = self.connectedDevices[deviceInfo.deviceId], !conn.isDisconnected {
+            if let conn = self.connectedDevices[deviceInfo.deviceId], !conn.isDisconnected, conn.detour?.isSlow != true {
                 return
             }
 
@@ -294,7 +302,8 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
 
     /// `detour` is for a device that no network leads to; see `SyncRecovery`.
     public func connect(to deviceId: String, host: String, port: Int, detour: Detour? = nil) {
-        guard connectedDevices[deviceId] == nil else { return }
+        let now = connectedDevices[deviceId]
+        guard now == nil || now?.detour?.isSlow == true && detour == nil else { return }
         let key = "out_\(deviceId)"
         guard pendingConnections[key] == nil else { return }
 
@@ -316,7 +325,8 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
             self.pendingConnections.removeValue(forKey: "in_\(connection.host):\(connection.port)")
 
             self.connectionLock.withLock {
-                self.activeDeviceIds.insert(id)
+                // Discovery goes on for one that only Bluetooth leads to.
+                if connection.detour?.isSlow == true { self.activeDeviceIds.remove(id) } else { self.activeDeviceIds.insert(id) }
                 self.activeHosts[id] = connection.host
                 self.activeConnections[id] = connection
             }
@@ -569,6 +579,7 @@ public final class DomoService: ObservableObject, UDPDiscoveryDelegate, MDNSDisc
         smsPlugin.forget(deviceId: deviceId)
         photosPlugin.forget(deviceId: deviceId)
         hotspotPlugin.forget(deviceId)
+        bluetoothPlugin.forget(deviceId)
         dismissPairingRequestNotification(deviceId: deviceId)
         connectionLock.withLock {
             activeDeviceIds.remove(deviceId)

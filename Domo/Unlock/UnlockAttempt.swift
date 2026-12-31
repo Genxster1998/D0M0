@@ -79,6 +79,13 @@ final class UnlockAttempt {
         phase = .checking
     }
 
+    /// Connected, and there's no saved one.
+    func ask() {
+        guard phase == .checking else { return }
+        usesSaved = false
+        phase = .asking
+    }
+
     func refuse(_ reason: String? = nil) {
         guard phase == .checking else { return }
         refusals += 1

@@ -2,7 +2,7 @@
 //  PhoneUnlocker.swift
 //  Domo
 //
-//  Wakes a phone and opens it, over adb or through Shizuku. Android lets nobody
+//  Wakes a phone and opens it, through Shizuku or over adb. Android lets nobody
 //  past a PIN, so its owner types it here, or has saved it for Touch ID. It's
 //  entered once for each click: a phone locks up after a few wrong ones.
 //
@@ -148,16 +148,28 @@ final class PhoneUnlocker {
 
     private func unlock(_ link: PhoneLink, _ deviceId: String, _ isLocked: Bool, _ attempt: UnlockAttempt) async throws {
         let shizuku = DomoService.shared.shizukuPlugin
-        shizuku.askIfNeeded(for: link)
-        guard await link.connects(within: 8) else {
-            throw ADBFailure.refused(shizuku.request(for: link) ?? "This needs adb, or Shizuku with full control allowed on the phone.")
+        if !link.takesCommands {
+            // Something happens, even if it takes a moment.
+            attempt.check(saved: true)
+            present(attempt)
+            shizuku.askIfNeeded(for: link)
+            // Nothing else is worth looking for while the phone is on Bluetooth.
+            if shizuku.isSlow(deviceId) {
+                for _ in 0..<40 where !link.takesCommands { try? await Task.sleep(for: .milliseconds(50)) }
+            } else {
+                _ = await link.connects(within: 8)
+            }
+            guard attempt.phase == .checking else { return }
+            guard link.takesCommands else { throw ADBFailure.refused(shizuku.obstacle(for: link)) }
         }
         // Not asleep again before the code is typed here.
-        link.hold()
-        defer { link.release() }
+        let isHeld = link.isOnline
+        if isHeld { link.hold() }
+        defer { if isHeld { link.release() } }
 
         let start = Date()
         func seconds() -> String { String(format: "%.1f s", Date().timeIntervalSince(start)) }
+        var enteredAfter = ""
         // Nobody knows sooner than the phone, whoever opens it.
         let telling = locks.map { $0[deviceId] }.removeDuplicates().dropFirst().filter { $0 == false }.receive(on: DispatchQueue.main).sink { _ in
             MainActor.assumeIsolated {
@@ -170,7 +182,7 @@ final class PhoneUnlocker {
         // The phone gets ready while its owner looks for the right key.
         var waking = wake(link)
         var lastWake = Date()
-        if !isLocked, try await waking.value == false { return }
+        if !isLocked, try await waking.value == false { return attempt.isShown ? attempt.open() : () }
         // Before anybody types it.
         try link.check(.secret)
 
@@ -179,11 +191,11 @@ final class PhoneUnlocker {
             switch await savedCode(for: link, deviceId) {
             case .code(let known): (code, isSaved) = (known, true)
             case .broken: forget(deviceId)
-            case .refused: return
+            case .refused: return attempt.close()
             }
         }
-        if code != nil { attempt.check(saved: true) }
-        present(attempt)
+        if code != nil { attempt.check(saved: true) } else { attempt.ask() }
+        if !attempt.isShown { present(attempt) }
 
         let watch = Task { [waking] in
             // Something else has opened it, or it can't be reached.
@@ -192,6 +204,9 @@ final class PhoneUnlocker {
             } catch { attempt.fail(Self.explain(error, link.name)) }
         }
         defer { watch.cancel() }
+        Task { [waking] in
+            if (try? await waking.value) != nil { DomoLog("[Unlock] \(link.name) is awake after \(seconds())\(link.isOnline ? "" : ", over Bluetooth")") }
+        }
 
         while true {
             if code == nil {
@@ -205,6 +220,7 @@ final class PhoneUnlocker {
                 }
             }
             guard let entered = code else { return }
+            enteredAfter = seconds()
             code = nil
             guard PhoneUnlockSteps.canType(entered) else {
                 attempt.refuse("Domo can only type letters, digits and signs that are on an English keyboard.")
@@ -214,14 +230,14 @@ final class PhoneUnlocker {
             guard attempt.phase == .checking else { return }
             let isReady = seconds(), answer: String
             do {
-                answer = try await link.run(PhoneUnlockSteps.enter, input: entered + "\n", .secret).text
+                answer = try await link.runShort(PhoneUnlockSteps.enter, input: entered + "\n", .secret).text
             } catch {
                 // The connection broke, but maybe not before it was typed.
                 guard try await wake(link).value == false else { throw error }
                 return attempt.open()
             }
             guard let isLocked = PhoneUnlockSteps.isLocked(answer) else { throw ADBFailure.refused("\(link.name) doesn't say whether it's unlocked.") }
-            DomoLog("[Unlock] \(link.name): \(isLocked ? "still locked" : "open"), ready after \(isReady), done after \(seconds())")
+            DomoLog("[Unlock] \(link.name): \(isLocked ? "still locked" : "open"), PIN after \(enteredAfter), ready after \(isReady), done after \(seconds())")
             lastWake = Date()
             if !isLocked {
                 let isRight = PhoneUnlockSteps.isRight(answer)
@@ -255,10 +271,10 @@ final class PhoneUnlocker {
     private func wake(_ link: PhoneLink) -> Task<Bool?, Error> {
         Task {
             do {
-                return PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake, timeout: 8).text)
+                return PhoneUnlockSteps.isLocked(try await link.runShort(PhoneUnlockSteps.wake, timeout: 8).text)
             } catch is SocketFailure {
                 // Phones are slow to answer when they've just gone to sleep.
-                return PhoneUnlockSteps.isLocked(try await link.run(PhoneUnlockSteps.wake).text)
+                return PhoneUnlockSteps.isLocked(try await link.runShort(PhoneUnlockSteps.wake).text)
             }
         }
     }

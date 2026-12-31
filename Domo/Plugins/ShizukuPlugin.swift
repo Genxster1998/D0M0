@@ -96,16 +96,17 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
         if states[deviceId] != state { DomoLog("[Shizuku] \(phone.deviceName): \(state.helper.rawValue), \(state.isAllowed ? "allowed" : "not allowed")") }
         states[deviceId] = state
         if !state.isWorthAsking { asked.remove(deviceId) }
-        PhoneLinkCenter.shared.take(isUndecided: state.isWorthAsking, from: deviceId)
+        PhoneLinkCenter.shared.take(isUndecided: state.isWorthAsking || connection.detour?.isSlow == true, from: deviceId)
         startAgain(deviceId, state)
         DomoService.shared.hotspotPlugin.controlChanged(deviceId, isAllowed: state.isAllowed, isReady: state.helper == .ready)
         // Through a cable's detour only KDE Connect's own port can be reached,
         // and adb is there anyway.
-        guard let port = state.port, connection.detour == nil, !phone.certificateFingerprint.isEmpty,
+        let isSlow = connection.detour?.isSlow == true
+        guard let own = state.port, connection.detour == nil || isSlow, let port = isSlow ? connection.detour?.port(to: own) : own, !phone.certificateFingerprint.isEmpty,
               let identity = DeviceIdentity.shared.createSecIdentityProtocol() else {
             return PhoneLinkCenter.shared.take(nil, from: deviceId)
         }
-        PhoneLinkCenter.shared.take(ShizukuDoor(host: connection.host, port: port, fingerprint: phone.certificateFingerprint, identity: identity),
+        PhoneLinkCenter.shared.take(ShizukuDoor(host: connection.host, port: port, isSlow: isSlow, fingerprint: phone.certificateFingerprint, identity: identity),
                                     from: deviceId)
     }
 
@@ -116,7 +117,7 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
     /// has the same rights, and the owner has allowed both.
     private func startAgain(_ deviceId: String, _ state: ShizukuState) {
         if state.helper == .ready { started.remove(deviceId) }
-        guard state.helper == .stopped, state.isAllowed, started.insert(deviceId).inserted else { return }
+        guard state.helper == .stopped, state.isAllowed, !isSlow(deviceId), started.insert(deviceId).inserted else { return }
         Task {
             // It may be about to start by itself.
             try? await Task.sleep(for: .seconds(20))
@@ -164,9 +165,23 @@ final class ShizukuPlugin: DomoPlugin, @unchecked Sendable {
         }
     }
 
+    /// Whether only Bluetooth leads to it.
+    func isSlow(_ deviceId: String) -> Bool { connections[deviceId]?.detour?.isSlow == true }
+
+    /// Why a phone can't even be unlocked.
+    func obstacle(for link: PhoneLink) -> String {
+        guard let deviceId = link.known.deviceId, isSlow(deviceId) else {
+            return request(for: link) ?? "\(link.name) can't be reached. This needs Shizuku with full control allowed on the phone, or adb."
+        }
+        guard let state = states[deviceId] else { return "This needs Shizuku and Domo for Android on \(link.name)." }
+        if state.isWorthAsking { return "Look at \(link.name), and allow this Mac there. Then try again." }
+        return state.helper == .ready && state.isAllowed ? "\(link.name) doesn't answer over Bluetooth. Try again, or turn on its Wi-Fi." : state.advice
+    }
+
     /// What the owner has to do on a phone that only opens that way.
     func request(for link: PhoneLink) -> String? {
         guard !link.isOnline, let deviceId = link.known.deviceId, let state = states[deviceId] else { return nil }
+        if isSlow(deviceId) { return "\(link.name) is only connected over Bluetooth. This needs Wi-Fi, Tailscale or a cable." }
         if state.isWorthAsking, asked.contains(deviceId) { return "Look at \(link.name), and allow this Mac there." }
         guard link.known.usesShizuku == true, state.helper != .ready || !state.isAllowed else { return nil }
         return state.isWorthAsking ? "\(link.name) hasn't allowed this Mac yet." : state.advice

@@ -69,6 +69,102 @@ private final class StubDetour: Detour, @unchecked Sendable {
     func port(from port: UInt16) -> UInt16? { isWorking ? port + 1000 : nil }
 }
 
+/// What Domo for Android does with a Bluetooth channel, over sockets.
+private final class NearbyPhone: @unchecked Sendable {
+    let code: BluetoothCode
+    /// Where KDE Connect is on the phone.
+    let door: UInt16
+    private let lock = NSLock()
+    private var opened: [ByteSocket] = []
+    private var sockets: [UInt16: ByteSocket] = [:]
+    /// What the Mac has room for.
+    private var rooms: [UInt16: Int] = [:]
+    private var hasLeft = false
+    private var channelIsOpen: Bool { lock.withLock { !hasLeft } }
+
+    init(code: BluetoothCode, door: UInt16) { (self.code, self.door) = (code, door) }
+
+    var channels: Int { lock.withLock { opened.count } }
+
+    func channel() throws -> ByteSocket {
+        var ends: [Int32] = [0, 0]
+        try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0)
+        let mac = ByteSocket(adopting: ends[0]), phone = ByteSocket(adopting: ends[1])
+        lock.withLock { opened.append(phone) }
+        Thread { [self] in try? welcome(phone) }.start()
+        return mac
+    }
+
+    func walkAway() {
+        lock.withLock {
+            hasLeft = true
+            return opened
+        }.forEach { $0.close() }
+    }
+
+    private func welcome(_ channel: ByteSocket) throws {
+        let nonce = Data((0..<BluetoothCode.nonceLength).map { _ in UInt8.random(in: 0...255) })
+        try channel.write(nonce)
+        guard try channel.read(33) == code.proof(for: nonce) else { return channel.close() }
+        try channel.write(Data([1]))
+        while let head = try? channel.read(5), let content = try? channel.read(Int(head.bigEndian(UInt16.self, at: 3))) {
+            let number = head.bigEndian(UInt16.self, at: 1)
+            switch BluetoothStreams.Kind(rawValue: head[0]) {
+            case .dial:
+                let asked = content.bigEndian(UInt16.self), port = asked == 0 ? door : asked
+                keep(try ByteSocket.connect(host: "127.0.0.1", port: port, timeout: 3), number)
+                try send(.answer, number, port, to: channel)
+                Thread { [self] in passOn(number, to: channel) }.start()
+            case .listen:
+                let entrance = try Door()
+                try send(.answer, number, entrance.port, to: channel)
+                Thread { [self] in
+                    while entrance.visitor == nil { usleep(5000) }
+                    keep(ByteSocket(adopting: entrance.visitor!), number)
+                    passOn(number, to: channel)
+                }.start()
+            case .data:
+                try? socket(number)?.write(content)
+                var room = Data()
+                room.appendBigEndian(UInt32(content.count))
+                try send(.room, number, room, to: channel)
+            case .end: socket(number)?.close()
+            case .room: lock.withLock { rooms[number, default: 0] += Int(content.bigEndian(UInt32.self)) }
+            default: return channel.close()
+            }
+        }
+        lock.withLock { Array(sockets.values) }.forEach { $0.close() }
+    }
+
+    private func socket(_ number: UInt16) -> ByteSocket? { lock.withLock { sockets[number] } }
+
+    private func keep(_ socket: ByteSocket, _ number: UInt16) {
+        lock.withLock { (sockets[number], rooms[number]) = (socket, BluetoothStreams.window) }
+    }
+
+    private func passOn(_ number: UInt16, to channel: ByteSocket) {
+        while let data = try? socket(number)?.readAvailable(limit: BluetoothStreams.piece) {
+            while lock.withLock({ rooms[number]! < data.count }), channelIsOpen { usleep(1000) }
+            lock.withLock { rooms[number]! -= data.count }
+            guard (try? send(.data, number, data, to: channel)) != nil else { return }
+        }
+        try? send(.end, number, Data(), to: channel)
+    }
+
+    private func send(_ kind: BluetoothStreams.Kind, _ number: UInt16, _ port: UInt16, to channel: ByteSocket) throws {
+        var content = Data()
+        content.appendBigEndian(port)
+        try send(kind, number, content, to: channel)
+    }
+
+    private func send(_ kind: BluetoothStreams.Kind, _ number: UInt16, _ content: Data, to channel: ByteSocket) throws {
+        var message = Data([kind.rawValue])
+        message.appendBigEndian(number)
+        message.appendBigEndian(UInt16(content.count))
+        try channel.write(message + content)
+    }
+}
+
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct DetourTests {
@@ -242,6 +338,87 @@ struct DetourTests {
         // Unless it scans the next one instead of waiting.
         ask(PairingOffers.shared.make().secret)
         try #require(await eventually { mac.state == .paired })
+    }
+
+    /// The phone's app has the same numbers in its tests.
+    @Test func bothSidesWorkOutTheSame() {
+        let code = BluetoothCode(key: Data(0..<32))
+        #expect(code.beacon(hour: 482_591).uuidString.lowercased() == "58b56890-3681-abed-409b-6d3db2fcb415")
+        #expect(code.proof(for: Data(100..<116)).map { String(format: "%02x", $0) }.joined() == "01fadc9ea371340fb30fe9b2f04cf8f1bb117e79cc89180cccdb75508856881780")
+        let date = Date(timeIntervalSince1970: 482_591 * 3600 + 5)
+        #expect(code.beacons(date).contains(code.beacon(hour: 482_590)) && code.beacons(date).contains(code.beacon(hour: 482_591)))
+        #expect(!BluetoothCode.new().beacons(date).contains(code.beacon(hour: 482_591)))
+    }
+
+    @Test func listensForPhonesThatLeave() {
+        // Often enough to notice soon, and seldom while nobody is there.
+        let watching = BluetoothRecovery.rhythm(turn: 50, isMissing: false, isPresent: true, isIdle: false)
+        #expect(watching.look + watching.pause < 4 && watching.look < watching.pause)
+        #expect(BluetoothRecovery.rhythm(turn: 50, isMissing: false, isPresent: true, isIdle: true).pause == 10)
+        // Another phone that's away for long doesn't slow it down.
+        #expect(BluetoothRecovery.rhythm(turn: 50, isMissing: true, isPresent: true, isIdle: false) == watching)
+        #expect(BluetoothRecovery.rhythm(turn: 0, isMissing: true, isPresent: false, isIdle: false) == (6, 1))
+        #expect(BluetoothRecovery.rhythm(turn: 50, isMissing: true, isPresent: false, isIdle: false) == (6, 30))
+    }
+
+    @Test func keysForBluetoothAreSealed() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("domo-bluetooth-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let vault = Vault { Data(repeating: 1, count: 32) }, code = BluetoothCode.new()
+        try #require(vault.seal(try JSONEncoder().encode(["phone": code.key, "odd": Data([1])]), about: "bluetooth")).write(to: file)
+        #expect(BluetoothPlugin.read(file, with: vault) == ["phone": code])
+        #expect(BluetoothPlugin.read(file, with: Vault { Data(repeating: 2, count: 32) }).isEmpty)
+    }
+
+    @Test func kdeConnectWorksOverBluetooth() async throws {
+        let ownId = DeviceIdentity.shared.deviceId
+        try #require(!TrustStore.shared.isTrusted(deviceId: ownId))
+        defer { TrustStore.shared.remove(deviceId: ownId, reason: "end of the test") }
+        let door = try Door(), phone = NearbyPhone(code: .new(), door: door.port)
+        let detour = BluetoothDetour(code: phone.code, channel: { try phone.channel() })
+        #expect(detour.isSlow)
+        let mac = End(), other = End()
+        let macSide = DeviceConnection(host: "127.0.0.1", port: Int(try #require(detour.port(to: 0))), targetDeviceId: ownId, isOutgoing: true, detour: detour)
+        macSide.delegate = mac
+        macSide.connect()
+        try #require(await eventually { door.visitor != nil })
+        let phoneSide = DeviceConnection(socketFD: try #require(door.visitor), host: "127.0.0.1", port: 1)
+        defer { withExtendedLifetime((macSide, phoneSide)) {} }
+        phoneSide.delegate = other
+        phoneSide.connect()
+        try #require(await eventually { mac.isConnected && other.isConnected })
+        macSide.requestPairing()
+        try #require(await eventually { other.state == .requestedByPeer })
+        phoneSide.acceptPairing()
+        try #require(await eventually { mac.state == .paired && other.state == .paired })
+
+        // Text and files, both ways.
+        phoneSide.send(packet: NetworkPacket(type: "kdeconnect.clipboard", body: ["content": "from the phone"]))
+        macSide.send(packet: NetworkPacket(type: "kdeconnect.clipboard", body: ["content": "from the Mac"]))
+        try #require(await eventually { mac.packets.last?.string(for: "content") == "from the phone" && other.packets.last?.string(for: "content") == "from the Mac" })
+        let data = Data((0..<400_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        let sent = try await transfer(data, from: macSide, to: other) { UInt16(try #require(port(in: $0))) }
+        #expect(sent == data)
+        let received = try await transfer(data, from: phoneSide, to: mac) { packet in
+            let announced = UInt16(try #require(port(in: packet)))
+            return try #require(macSide.detour?.port(to: announced))
+        }
+        #expect(received == data)
+        // macOS has only one to a phone.
+        #expect(phone.channels == 1)
+
+        phone.walkAway()
+        try #require(await eventually { mac.isDisconnected && other.isDisconnected })
+    }
+
+    @Test func nobodyComesInWithAnotherKey() async throws {
+        let door = try Door(), phone = NearbyPhone(code: .new(), door: door.port)
+        let detour = BluetoothDetour(code: .new(), channel: { try phone.channel() })
+        let near = try ByteSocket.connect(host: "127.0.0.1", port: try #require(detour.port(to: 0)), timeout: 3)
+        near.setReadTimeout(10)
+        let nothing = try await Background.run { try near.readAvailable() }
+        #expect(nothing == nil && door.visitor == nil)
+        #expect(detour.port(from: 1739) == nil)
     }
 
     /// Sends a file from one side, and returns what the other side gets at the

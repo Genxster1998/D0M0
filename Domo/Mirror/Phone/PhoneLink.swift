@@ -264,6 +264,22 @@ final class PhoneLink: Identifiable {
         case open
     }
 
+    /// Bluetooth, while nothing better leads to it. Encrypted like Shizuku's other connections.
+    private var spare: String? {
+        guard let serial = known.deviceId.map(ShizukuDoor.serial), ShizukuDoor.find(serial)?.isSlow == true else { return nil }
+        return serial
+    }
+
+    /// Whether short commands get through.
+    var takesCommands: Bool { isOnline || spare != nil }
+
+    /// Runs a short command on the phone, also over Bluetooth.
+    func runShort(_ command: String, input: String? = nil, _ privacy: Privacy = .usual, timeout: TimeInterval = 20) async throws -> ShellResult {
+        guard !isOnline, let spare else { return try await run(command, input: input, privacy, timeout: timeout) }
+        let client = center.client
+        return try await Background.run { try client.run(command, on: spare, input: input, timeout: timeout) }
+    }
+
     /// Runs a command on the phone over its best connection.
     @discardableResult
     func run(_ command: String, input: String? = nil, _ privacy: Privacy = .usual, timeout: TimeInterval = 20) async throws -> ShellResult {
@@ -274,8 +290,9 @@ final class PhoneLink: Identifiable {
         return try await Background.run { try client.run(command, on: serial, input: input, timeout: timeout) }
     }
 
-    /// Throws if a command like that can't be run right now.
+    /// Throws if a short command like that can't be run right now.
     func check(_ privacy: Privacy) throws {
+        if !isOnline, spare != nil { return }
         guard let route else { throw ADBFailure.refused("\(name) isn't connected.") }
         try check(privacy, on: route)
     }

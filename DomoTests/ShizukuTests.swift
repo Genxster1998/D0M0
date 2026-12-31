@@ -77,6 +77,19 @@ struct ShizukuTests {
         #expect(questions == ["a"])
     }
 
+    /// Enough for unlocking, but not for the phone's screen.
+    @Test func bluetoothOnlyTakesShortCommands() throws {
+        let identity = try #require(DeviceIdentity.shared.createSecIdentityProtocol())
+        let link = PhoneLink(known: KnownPhone(id: "s", name: "Phone", model: "Phone", deviceId: "near", usesShizuku: true), center: .shared)
+        let serial = ShizukuDoor.serial(for: "near")
+        defer { ShizukuDoor.set(nil, for: serial) }
+        ShizukuDoor.set(ShizukuDoor(host: "127.0.0.1", port: 1, isSlow: true, fingerprint: "a", identity: identity), for: serial)
+        #expect(link.takesCommands && !link.isOnline && !ShizukuDoor.serials.contains(serial))
+        try link.check(.secret)
+        ShizukuDoor.set(nil, for: serial)
+        #expect(!link.takesCommands)
+    }
+
     @Test func remainsAConnection() {
         let serial = ShizukuDoor.serial(for: "0a1b2c_3d")
         #expect(throws: ADBFailure.self) { try ADBClient().open("shell,v2,raw:true", on: serial) }

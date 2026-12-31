@@ -192,6 +192,8 @@ struct DeviceStatusLine: View {
         HStack(spacing: 8) {
             if device.isViaCable {
                 item("USB", symbol: "cable.connector", tint: AnyShapeStyle(.green))
+            } else if device.isViaBluetooth {
+                item("Bluetooth", symbol: "dot.radiowaves.left.and.right", tint: AnyShapeStyle(.green))
             } else {
                 item(device.isViaTailscale ? "Tailscale" : "Wi-Fi",
                      symbol: device.isViaTailscale ? "point.3.connected.trianglepath.dotted" : "wifi", tint: AnyShapeStyle(.green))

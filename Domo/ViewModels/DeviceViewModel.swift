@@ -86,6 +86,7 @@ public final class DeviceViewModel: Identifiable, Hashable {
     public var isViaTailscale = false
     /// Connected through adb over a USB cable, without any network.
     public var isViaCable = false
+    public var isViaBluetooth = false
 
     // Action handlers injected by DomoAppModel or mocked
     public var onPing: (() -> Void)?

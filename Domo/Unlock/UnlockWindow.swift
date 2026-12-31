@@ -93,6 +93,7 @@ struct UnlockView: View {
         .onAppear { isWriting = true }
         .onChange(of: attempt.phase) { _, phase in
             if phase == .asking { isWriting = true }
+            if phase == .closed { close() }
             if phase == .open { AccessibilityNotification.Announcement(title).post() }
         }
         .onChange(of: attempt.refusals) {

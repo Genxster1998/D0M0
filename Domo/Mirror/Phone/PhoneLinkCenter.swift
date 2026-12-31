@@ -336,6 +336,7 @@ final class PhoneLinkCenter {
     /// refuse to connect anew, until it noticed by itself.
     func drop(_ serial: String) {
         dead.insert(serial)
+        if let deviceId = ShizukuDoor.deviceId(in: serial) { DomoService.shared.doubt(deviceId) }
         let isNetwork = ShizukuDoor.deviceId(in: serial) == nil && devices.contains { $0.serial == serial && !$0.isUSB }
         let client = self.client
         Task {

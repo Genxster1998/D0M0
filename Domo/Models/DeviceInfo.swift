@@ -126,6 +126,8 @@ public struct DeviceInfo: Codable, Sendable, Identifiable {
         // Its quick settings, whenever one changes
         "kdeconnect.domo.tiles",
         "kdeconnect.domo.hotspot",
+        // Whether it can be reached over Bluetooth
+        "kdeconnect.domo.bluetooth",
         // Its photos, as far as they're looked at
         "kdeconnect.domo.photos",
     ]
@@ -177,6 +179,7 @@ public struct DeviceInfo: Codable, Sendable, Identifiable {
         "kdeconnect.domo.control.request",
         "kdeconnect.domo.tiles.request",
         "kdeconnect.domo.hotspot.request",
+        "kdeconnect.domo.bluetooth.request",
         "kdeconnect.domo.photos.request"
     ]
 

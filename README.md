@@ -33,7 +33,7 @@
 - **Instant hotspot:** go online with the phone from the Mac
 - **Menu bar search** for apps, people and messages
 
-It works over USB, the local network or Tailscale, with no servers or accounts in between.
+It works over USB, the local network or Tailscale, with no servers or accounts in between. Without a network, everything but the phone's screen goes on over Bluetooth, which is experimental.
 
 ## Requirements
 

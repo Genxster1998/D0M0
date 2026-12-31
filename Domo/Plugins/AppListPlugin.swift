@@ -149,7 +149,8 @@ final class AppListPlugin: DomoPlugin, @unchecked Sendable {
     }
 
     func onConnected(connection: DeviceConnection) {
-        guard connection.peerDeviceInfo?.incomingCapabilities.contains(Self.requestType) == true else { return }
+        // The icons can wait for a network.
+        guard connection.detour?.isSlow != true, connection.peerDeviceInfo?.incomingCapabilities.contains(Self.requestType) == true else { return }
         connection.send(packet: NetworkPacket(type: Self.requestType))
     }
 

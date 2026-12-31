@@ -284,8 +284,9 @@ public final class DomoAppModel {
         let octets = connection.host.split(separator: ".").compactMap { Int($0) }
         let viaTailscale = octets.count == 4 && octets[0] == 100 && (64...127).contains(octets[1])
         if vm.isViaTailscale != viaTailscale { vm.isViaTailscale = viaTailscale }
-        let viaCable = connection.detour != nil
+        let viaBluetooth = connection.detour?.isSlow == true, viaCable = connection.detour != nil && !viaBluetooth
         if vm.isViaCable != viaCable { vm.isViaCable = viaCable }
+        if vm.isViaBluetooth != viaBluetooth { vm.isViaBluetooth = viaBluetooth }
         vm.onUnpair = { service.unpair(deviceId: deviceId) }
         vm.onExecuteCommand = { cmdId in
             service.runCommandPlugin.startCommand(key: cmdId, connection: service.connectedDevices[deviceId])

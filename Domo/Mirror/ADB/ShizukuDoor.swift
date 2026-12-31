@@ -16,16 +16,18 @@ import Security
 nonisolated final class ShizukuDoor: @unchecked Sendable, Equatable {
     let host: String
     let port: UInt16
+    /// Over Bluetooth, which is enough for a short command.
+    let isSlow: Bool
     /// Of the phone's certificate, known since both were paired.
     private let fingerprint: String
     private let identity: sec_identity_t
 
-    init(host: String, port: UInt16, fingerprint: String, identity: sec_identity_t) {
-        (self.host, self.port, self.fingerprint, self.identity) = (host, port, fingerprint, identity)
+    init(host: String, port: UInt16, isSlow: Bool = false, fingerprint: String, identity: sec_identity_t) {
+        (self.host, self.port, self.isSlow, self.fingerprint, self.identity) = (host, port, isSlow, fingerprint, identity)
     }
 
     static func == (a: ShizukuDoor, b: ShizukuDoor) -> Bool {
-        a.host == b.host && a.port == b.port && a.fingerprint == b.fingerprint
+        a.host == b.host && a.port == b.port && a.isSlow == b.isSlow && a.fingerprint == b.fingerprint
     }
 
     // MARK: - Which phones have one
@@ -44,7 +46,8 @@ nonisolated final class ShizukuDoor: @unchecked Sendable, Equatable {
 
     static func find(_ serial: String) -> ShizukuDoor? { lock.withLock { doors[serial] } }
     static func set(_ door: ShizukuDoor?, for serial: String) { lock.withLock { doors[serial] = door } }
-    static var serials: [String] { lock.withLock { doors.keys.sorted() } }
+    /// Those that are good for everything.
+    static var serials: [String] { lock.withLock { doors.filter { !$0.value.isSlow }.keys.sorted() } }
 
     // MARK: - Connecting
 
